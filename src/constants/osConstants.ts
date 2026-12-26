@@ -18,6 +18,68 @@ export const SKETCH_CANVAS_DPR_CAP = 1.5;
 export const SKETCH_MAX_BYTES = 350 * 1024;
 export const WALLPAPER_MAX_BYTES = 350 * 1024;
 export const WALLPAPER_MAX_WIDTH = 1280;
+export const THREE_DPR_CAP = 1.5;
+export const THREE_TOUCH_FPS_CAP = 40;
+export const THREE_DESKTOP_FPS_CAP = 60;
+export const BOOT_SPLASH_SESSION_KEY = 'sxnos.bootSplash.v3';
+
+export const CORE_3D_IDS = ['quantum', 'neural-globe', 'tesseract'] as const;
+export type Core3DId = (typeof CORE_3D_IDS)[number];
+
+export interface Core3DDefinition {
+  id: Core3DId;
+  name: string;
+  shortName: string;
+  code: string;
+  tagline: string;
+  primaryHex: string;
+  secondaryHex: string;
+}
+
+export const CORES_3D: Record<Core3DId, Core3DDefinition> = {
+  quantum: {
+    id: 'quantum',
+    name: 'แกนควอนตัม',
+    shortName: 'แกนควอนตัม',
+    code: 'QTM-01',
+    tagline: 'วงแหวนไจโรสโคป + แกนพลาสม่าเฟรสเนล + พื้นกริดหกเหลี่ยม',
+    primaryHex: '#22d3ee',
+    secondaryHex: '#a855f7',
+  },
+  'neural-globe': {
+    id: 'neural-globe',
+    name: 'โครงข่ายประสาท 3 มิติ',
+    shortName: 'โครงข่าย',
+    code: 'NRL-02',
+    tagline: 'ลูกโลกไซเบอร์ + โหนดข้อมูลเรืองแสง + ดาวเทียมวงโคจร 3 ดวง',
+    primaryHex: '#38bdf8',
+    secondaryHex: '#34d399',
+  },
+  tesseract: {
+    id: 'tesseract',
+    name: 'คริสตัลมิติ',
+    shortName: 'คริสตัล',
+    code: 'TSR-03',
+    tagline: 'ปริซึมไฮเปอร์เทสเซอร์แร็กต์ซ้อนกัน + วงแหวนพลาสม่า + เศษข้อมูล',
+    primaryHex: '#c084fc',
+    secondaryHex: '#22d3ee',
+  },
+};
+
+export function isValidCore3DId(value: unknown): value is Core3DId {
+  return typeof value === 'string' && (CORE_3D_IDS as readonly string[]).includes(value);
+}
+
+export const HOLO_LAB_MODEL_IDS = [
+  'quantum',
+  'neural-globe',
+  'recon-drone',
+  'tesseract',
+] as const;
+export type HoloLabModelId = (typeof HOLO_LAB_MODEL_IDS)[number];
+
+export const HOLO_LAB_SHADER_MODES = ['hologram', 'wireframe', 'plasma'] as const;
+export type HoloLabShaderMode = (typeof HOLO_LAB_SHADER_MODES)[number];
 
 export const STORAGE_KEYS = {
   STATE: 'sxnos.state.v1',

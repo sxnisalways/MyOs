@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sxnos-shell-v4';
+const CACHE_NAME = 'sxnos-shell-v5';
 const PRECACHE_URLS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 const STATIC_ASSET_RE = /\.(?:js|css|svg|png|webp|ico|woff2?|ttf|webmanifest)$/i;
 const FONT_ORIGINS = new Set(['https://fonts.googleapis.com', 'https://fonts.gstatic.com']);

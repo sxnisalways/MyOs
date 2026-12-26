@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Activity, AlertTriangle, Hand, Layers, Monitor, PauseCircle } from 'lucide-react';
+import { Activity, AlertTriangle, Box, Hand, Layers, Monitor, PauseCircle } from 'lucide-react';
 import {
+  CORES_3D,
   MAX_BACKDROP_BLUR_PX,
   MAX_CONCURRENT_WINDOWS,
   MAX_LIVE_IFRAMES,
@@ -16,6 +17,9 @@ export function SystemMonitorApp() {
     minimizedWindowCount,
     liveIframeCount,
     ecoMode,
+    active3DCore,
+    backdrop3DStatus,
+    isHoloLabOpen,
     auroraPauseReason,
     pointerTelemetry,
     isInteracting,
@@ -32,6 +36,7 @@ export function SystemMonitorApp() {
 
   const blurLabel = ecoMode ? '0px (โหมดประหยัด)' : `${MAX_BACKDROP_BLUR_PX}px`;
   const auroraLabel = auroraPauseReason === 'running' ? 'ทำงานอยู่ (30 FPS)' : `พักไว้ (${auroraPauseReason})`;
+  const coreDef = CORES_3D[active3DCore];
 
   return (
     <div className="sxn-scroll h-full w-full p-4 sm:p-5 space-y-3.5">
@@ -39,7 +44,7 @@ export function SystemMonitorApp() {
         <div className="sxn-glass-card rounded-2xl p-3.5 space-y-1">
           <div className="flex items-center gap-1.5 text-xs text-cyan-200 font-medium">
             <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            โหมดหน้าจอ
+            โหมดหน้าจอ (SxnOS v3.0)
           </div>
           <div className="text-sm font-semibold text-white">
             {isMobile ? 'iPhone / แนวตั้ง' : 'iPad / Desktop'}
@@ -63,9 +68,22 @@ export function SystemMonitorApp() {
         </div>
 
         <div className="sxn-glass-card rounded-2xl p-3.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-xs text-cyan-200 font-medium">
+            <Box className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            แกน 3 มิติ (Max 1 WebGL)
+          </div>
+          <div className="text-sm font-semibold text-white" data-testid="monitor-3d-state">
+            {coreDef.name} · {backdrop3DStatus}
+          </div>
+          <div className="text-xs text-slate-200/75">
+            ห้องแล็บ 3 มิติ: {isHoloLabOpen ? 'เปิดอยู่ (พักฉากหลัง)' : 'ปิด'}
+          </div>
+        </div>
+
+        <div className="sxn-glass-card rounded-2xl p-3.5 space-y-1">
           <div className="flex items-center gap-1.5 text-xs text-purple-200 font-medium">
             <PauseCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            พื้นหลังและกระจก
+            ออโรร่า 2 มิติ & กระจก
           </div>
           <div className="text-sm font-semibold text-white" data-testid="monitor-aurora-state">
             {auroraLabel}
@@ -75,22 +93,22 @@ export function SystemMonitorApp() {
           </div>
         </div>
 
-        <div className="sxn-glass-card rounded-2xl p-3.5 space-y-1">
+        <div className="sxn-glass-card rounded-2xl p-3.5 space-y-1 sm:col-span-2">
           <div className="flex items-center gap-1.5 text-xs text-sky-200 font-medium">
             <Hand className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             ข้อมูลการสัมผัส & คลัง
           </div>
           <div className="text-sm font-semibold text-white">
-            Pointer: {pointerTelemetry.lastPointerType}
+            Pointer: {pointerTelemetry.lastPointerType} · Touch: {pointerTelemetry.maxTouchPoints}
           </div>
           <div className="text-xs text-slate-200/75 tabular-nums">
-            Touch: {pointerTelemetry.maxTouchPoints} · โน้ต {notes.length} · เว็บ {customApps.length} · shield {isInteracting ? 'ON' : 'OFF'}
+            โน้ต {notes.length} · เว็บ {customApps.length} · shield {isInteracting ? 'ON' : 'OFF'}
           </div>
         </div>
       </div>
 
       {/* Isolated Crash Test */}
-      <section className="rounded-2xl p-3.5 bg-amber-500/12 border border-amber-300/30 flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-2xl p-3.5 bg-amber-500/15 border border-amber-300/30 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <Activity className="w-4 h-4 text-amber-200 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0">

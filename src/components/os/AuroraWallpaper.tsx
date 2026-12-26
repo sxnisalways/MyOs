@@ -136,6 +136,7 @@ export function AuroraWallpaper() {
     theme,
     ecoMode,
     customWallpaper,
+    backdrop3DStatus,
     hasMaximizedWindow,
     activeMobileAppId,
     isMobile,
@@ -169,6 +170,7 @@ export function AuroraWallpaper() {
       if (customWallpaper) return 'custom-wallpaper';
       if (document.hidden) return 'tab-hidden';
       if (ecoMode) return 'eco-mode';
+      if (backdrop3DStatus === 'active') return '3d-backdrop';
       if (motionQuery.matches) return 'reduced-motion';
       if (isMobile && activeMobileAppId !== null) return 'mobile-sheet-open';
       if (!isMobile && hasMaximizedWindow) return 'window-maximized';
@@ -249,6 +251,7 @@ export function AuroraWallpaper() {
     themeDef,
     ecoMode,
     customWallpaper,
+    backdrop3DStatus,
     hasMaximizedWindow,
     activeMobileAppId,
     isMobile,

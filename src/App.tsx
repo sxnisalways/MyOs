@@ -1,11 +1,15 @@
 import { Suspense, lazy } from 'react';
 import { AppContentRenderer } from './apps/AppContentRenderer';
 import { AuroraWallpaper } from './components/os/AuroraWallpaper';
+import { BootSplash } from './components/os/BootSplash';
 import { SpatialDock } from './components/os/SpatialDock';
 import { TopStatusBar } from './components/os/TopStatusBar';
 import { UpdateToast } from './components/os/UpdateToast';
 import { OSStoreProvider, useOSStore } from './store/useOSStore';
 
+const ThreeSpatialBackdrop = lazy(() =>
+  import('./components/os/ThreeSpatialBackdrop').then((m) => ({ default: m.ThreeSpatialBackdrop }))
+);
 const SpatialDesktopStage = lazy(() =>
   import('./components/os/SpatialDesktopStage').then((m) => ({ default: m.SpatialDesktopStage }))
 );
@@ -23,15 +27,42 @@ const WindowFrame = lazy(() =>
 );
 
 function OSShell() {
-  const { isMobile, windows, isInteracting, spotlightOpen, activeMobileAppId, getResolvedApp } =
-    useOSStore();
+  const {
+    isMobile,
+    windows,
+    isInteracting,
+    spotlightOpen,
+    activeMobileAppId,
+    ecoMode,
+    active3DCore,
+    backdrop3DStatus,
+    shouldRender3DBackdrop,
+    getResolvedApp,
+  } = useOSStore();
 
   return (
     <div
       className={`relative isolate w-full h-[100dvh] overflow-hidden ${isInteracting ? 'select-none' : ''}`}
       data-layout-mode={isMobile ? 'mobile' : 'desktop'}
+      data-active-3d-core={active3DCore}
+      data-backdrop-3d-status={backdrop3DStatus}
     >
       <AuroraWallpaper />
+
+      {/* Lazy-loaded Three.js 3D Backdrop (strictly <= 1 WebGL context at a time) */}
+      {shouldRender3DBackdrop ? (
+        <Suspense fallback={null}>
+          <ThreeSpatialBackdrop />
+        </Suspense>
+      ) : null}
+
+      {/* Ultra-subtle Sci-Fi HUD Scanline Micro-Texture (zero layout shift) */}
+      {!ecoMode ? (
+        <div
+          aria-hidden="true"
+          className="sxn-hud-scanlines fixed inset-0 z-[3] pointer-events-none select-none"
+        />
+      ) : null}
 
       {isMobile ? (
         <Suspense fallback={null}>
@@ -80,6 +111,7 @@ function OSShell() {
           <SpotlightModal />
         </Suspense>
       ) : null}
+      <BootSplash />
     </div>
   );
 }

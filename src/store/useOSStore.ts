@@ -11,6 +11,7 @@ import {
 } from 'react';
 import {
   ARCADE_SKINS,
+  CORES_3D,
   DEFAULT_ARCADE_STATS,
   DEFAULT_FOCUS_DATA,
   DOCK_CLEARANCE_PX,
@@ -24,9 +25,11 @@ import {
   WINDOW_MIN_Y_PX,
   getWindowMinY,
   isValidArcadeSkinId,
+  isValidCore3DId,
   isValidThemeId,
   type ArcadeSkinId,
   type ArcadeStats,
+  type Core3DId,
   type FocusData,
   type FocusTodoItem,
   type ThemeId,
@@ -87,6 +90,7 @@ export interface PointerTelemetry {
 
 export type AuroraPauseReason =
   | 'running'
+  | '3d-backdrop'
   | 'eco-mode'
   | 'custom-wallpaper'
   | 'window-maximized'
@@ -94,11 +98,24 @@ export type AuroraPauseReason =
   | 'tab-hidden'
   | 'reduced-motion';
 
+export type Backdrop3DStatus =
+  | 'active'
+  | 'paused-holo-lab'
+  | 'paused-eco'
+  | 'paused-wallpaper'
+  | 'paused-disabled'
+  | 'paused-maximized'
+  | 'paused-mobile-sheet'
+  | 'paused-hidden'
+  | 'fallback-webgl';
+
 interface PersistedOSState {
   version: 3;
   theme: ThemeId;
   ecoMode: boolean;
   uiSfxEnabled: boolean;
+  active3DCore: Core3DId;
+  backdrop3DEnabled: boolean;
   pinnedDockIds: string[];
   windows: WindowState[];
   activeWindowId: string | null;
@@ -122,6 +139,11 @@ interface OSStoreValue {
   theme: ThemeId;
   ecoMode: boolean;
   uiSfxEnabled: boolean;
+  active3DCore: Core3DId;
+  backdrop3DEnabled: boolean;
+  backdrop3DStatus: Backdrop3DStatus;
+  isHoloLabOpen: boolean;
+  shouldRender3DBackdrop: boolean;
   arcadeStats: ArcadeStats;
   focusData: FocusData;
   customWallpaper: string | null;
@@ -149,6 +171,10 @@ interface OSStoreValue {
   toggleEcoMode: () => void;
   setUiSfxEnabled: (value: boolean) => void;
   toggleUiSfx: () => void;
+  setActive3DCore: (core: Core3DId) => void;
+  setBackdrop3DEnabled: (value: boolean) => void;
+  toggleBackdrop3D: () => void;
+  setBackdrop3DStatus: (status: Backdrop3DStatus) => void;
   recordArcadeRun: (score: number, maxCombo: number) => void;
   selectArcadeSkin: (skinId: ArcadeSkinId) => void;
   addFocusTodo: (text: string) => FocusTodoItem | null;
@@ -572,6 +598,8 @@ function loadInitialState(
     theme: 'midnight-aurora',
     ecoMode: false,
     uiSfxEnabled: true,
+    active3DCore: 'quantum',
+    backdrop3DEnabled: true,
     pinnedDockIds: [...DEFAULT_PINNED_DOCK_IDS],
     windows: [],
     activeWindowId: null,
@@ -590,6 +618,11 @@ function loadInitialState(
     const theme: ThemeId = isValidThemeId(parsed.theme) ? parsed.theme : 'midnight-aurora';
     const ecoMode = typeof parsed.ecoMode === 'boolean' ? parsed.ecoMode : false;
     const uiSfxEnabled = typeof parsed.uiSfxEnabled === 'boolean' ? parsed.uiSfxEnabled : true;
+    const active3DCore: Core3DId = isValidCore3DId(parsed.active3DCore)
+      ? parsed.active3DCore
+      : 'quantum';
+    const backdrop3DEnabled =
+      typeof parsed.backdrop3DEnabled === 'boolean' ? parsed.backdrop3DEnabled : true;
 
     // Migrate old v1 persisted states cleanly so the old Welcome window doesn't reappear
     if (parsed.version !== 2 && parsed.version !== 3) {
@@ -598,6 +631,8 @@ function loadInitialState(
         theme,
         ecoMode,
         uiSfxEnabled,
+        active3DCore,
+        backdrop3DEnabled,
       };
     }
 
@@ -637,6 +672,8 @@ function loadInitialState(
       theme,
       ecoMode,
       uiSfxEnabled,
+      active3DCore,
+      backdrop3DEnabled,
       pinnedDockIds,
       windows: capped,
       activeWindowId,
@@ -664,6 +701,13 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(initialState.theme);
   const [ecoMode, setEcoModeState] = useState<boolean>(initialState.ecoMode);
   const [uiSfxEnabled, setUiSfxEnabledState] = useState<boolean>(initialState.uiSfxEnabled);
+  const [active3DCore, setActive3DCoreState] = useState<Core3DId>(initialState.active3DCore);
+  const [backdrop3DEnabled, setBackdrop3DEnabledState] = useState<boolean>(
+    initialState.backdrop3DEnabled
+  );
+  const [backdrop3DStatus, setBackdrop3DStatus] = useState<Backdrop3DStatus>(
+    initialState.ecoMode ? 'paused-eco' : initialState.backdrop3DEnabled ? 'active' : 'paused-disabled'
+  );
   const [pinnedDockIds, setPinnedDockIds] = useState<string[]>(initialState.pinnedDockIds);
   const [windows, setWindows] = useState<WindowState[]>(initialState.windows);
   const [activeWindowId, setActiveWindowId] = useState<string | null>(initialState.activeWindowId);
@@ -730,6 +774,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         theme,
         ecoMode,
         uiSfxEnabled,
+        active3DCore,
+        backdrop3DEnabled,
         pinnedDockIds,
         windows,
         activeWindowId,
@@ -744,6 +790,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     theme,
     ecoMode,
     uiSfxEnabled,
+    active3DCore,
+    backdrop3DEnabled,
     pinnedDockIds,
     windows,
     activeWindowId,
@@ -909,6 +957,37 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  const setActive3DCore = useCallback(
+    (core: Core3DId) => {
+      setActive3DCoreState(core);
+      playToggle();
+      showGuardrailNotice(`เปลี่ยนฉากหลัง 3 มิติเป็น ${CORES_3D[core].name} แล้ว`);
+    },
+    [showGuardrailNotice]
+  );
+
+  const setBackdrop3DEnabled = useCallback(
+    (value: boolean) => {
+      setBackdrop3DEnabledState(value);
+      playToggle();
+      showGuardrailNotice(
+        value ? 'เปิดฉากหลัง 3 มิติแล้ว' : 'ปิดฉากหลัง 3 มิติแล้ว (ใช้พื้นหลังออโรร่า 2 มิติ)'
+      );
+    },
+    [showGuardrailNotice]
+  );
+
+  const toggleBackdrop3D = useCallback(() => {
+    setBackdrop3DEnabledState((prev) => {
+      const next = !prev;
+      playToggle();
+      showGuardrailNotice(
+        next ? 'เปิดฉากหลัง 3 มิติแล้ว' : 'ปิดฉากหลัง 3 มิติแล้ว (ใช้พื้นหลังออโรร่า 2 มิติ)'
+      );
+      return next;
+    });
+  }, [showGuardrailNotice]);
 
   const recordArcadeRun = useCallback((score: number, maxCombo: number) => {
     const safeScore = Number.isFinite(score) && score > 0 ? Math.floor(score) : 0;
@@ -1373,6 +1452,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       theme,
       ecoMode,
       uiSfxEnabled,
+      active3DCore,
+      backdrop3DEnabled,
       pinnedDockIds,
       windows,
       activeWindowId,
@@ -1388,6 +1469,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     theme,
     ecoMode,
     uiSfxEnabled,
+    active3DCore,
+    backdrop3DEnabled,
     pinnedDockIds,
     windows,
     activeWindowId,
@@ -1414,10 +1497,21 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         if (parsed.uiSfxEnabled !== undefined && typeof parsed.uiSfxEnabled !== 'boolean') {
           return { ok: false, message: 'ค่า uiSfxEnabled ไม่ถูกต้อง' };
         }
+        if (parsed.active3DCore !== undefined && !isValidCore3DId(parsed.active3DCore)) {
+          return { ok: false, message: 'ค่า active3DCore ไม่ถูกต้อง' };
+        }
+        if (
+          parsed.backdrop3DEnabled !== undefined &&
+          typeof parsed.backdrop3DEnabled !== 'boolean'
+        ) {
+          return { ok: false, message: 'ค่า backdrop3DEnabled ไม่ถูกต้อง' };
+        }
 
         const nextTheme: ThemeId = parsed.theme ?? theme;
         const nextEco: boolean = parsed.ecoMode ?? ecoMode;
         const nextUiSfx: boolean = parsed.uiSfxEnabled ?? uiSfxEnabled;
+        const nextActive3DCore: Core3DId = parsed.active3DCore ?? active3DCore;
+        const nextBackdrop3DEnabled: boolean = parsed.backdrop3DEnabled ?? backdrop3DEnabled;
         const nextArcade: ArcadeStats =
           parsed.arcade !== undefined ? sanitizeArcadeStats(parsed.arcade) : arcadeStats;
         const nextFocus: FocusData =
@@ -1460,6 +1554,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         setEcoModeState(nextEco);
         setUiSfxModuleEnabled(nextUiSfx);
         setUiSfxEnabledState(nextUiSfx);
+        setActive3DCoreState(nextActive3DCore);
+        setBackdrop3DEnabledState(nextBackdrop3DEnabled);
         setArcadeStats(nextArcade);
         setFocusData(nextFocus);
         setCustomApps(nextCustomApps);
@@ -1490,6 +1586,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       theme,
       ecoMode,
       uiSfxEnabled,
+      active3DCore,
+      backdrop3DEnabled,
       arcadeStats,
       focusData,
       customApps,
@@ -1521,11 +1619,37 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     return activeWin ? 1 : 0;
   }, [activeIframeWindowId, windows]);
 
+  const isHoloLabOpen = useMemo(() => {
+    if (isMobile) return activeMobileAppId === 'holo-earth';
+    return windows.some((w) => w.appId === 'holo-earth' && !w.isMinimized);
+  }, [isMobile, activeMobileAppId, windows]);
+
+  const shouldRender3DBackdrop =
+    backdrop3DEnabled && !ecoMode && !customWallpaper && !isHoloLabOpen;
+
+  // Keep backdrop3DStatus accurate whenever ThreeSpatialBackdrop is unmounted by a guard
+  useEffect(() => {
+    if (isHoloLabOpen) {
+      setBackdrop3DStatus('paused-holo-lab');
+    } else if (ecoMode) {
+      setBackdrop3DStatus('paused-eco');
+    } else if (customWallpaper) {
+      setBackdrop3DStatus('paused-wallpaper');
+    } else if (!backdrop3DEnabled) {
+      setBackdrop3DStatus('paused-disabled');
+    }
+  }, [isHoloLabOpen, ecoMode, customWallpaper, backdrop3DEnabled]);
+
   const value = useMemo<OSStoreValue>(
     () => ({
       theme,
       ecoMode,
       uiSfxEnabled,
+      active3DCore,
+      backdrop3DEnabled,
+      backdrop3DStatus,
+      isHoloLabOpen,
+      shouldRender3DBackdrop,
       arcadeStats,
       focusData,
       customWallpaper,
@@ -1553,6 +1677,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       toggleEcoMode,
       setUiSfxEnabled,
       toggleUiSfx,
+      setActive3DCore,
+      setBackdrop3DEnabled,
+      toggleBackdrop3D,
+      setBackdrop3DStatus,
       recordArcadeRun,
       selectArcadeSkin,
       addFocusTodo,
@@ -1592,6 +1720,11 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       theme,
       ecoMode,
       uiSfxEnabled,
+      active3DCore,
+      backdrop3DEnabled,
+      backdrop3DStatus,
+      isHoloLabOpen,
+      shouldRender3DBackdrop,
       arcadeStats,
       focusData,
       customWallpaper,
@@ -1619,6 +1752,9 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       toggleEcoMode,
       setUiSfxEnabled,
       toggleUiSfx,
+      setActive3DCore,
+      setBackdrop3DEnabled,
+      toggleBackdrop3D,
       recordArcadeRun,
       selectArcadeSkin,
       addFocusTodo,

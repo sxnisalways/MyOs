@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { THEME_IDS, THEMES, isValidThemeId } from '../constants/osConstants';
+import {
+  CORE_3D_IDS,
+  CORES_3D,
+  THEME_IDS,
+  THEMES,
+  isValidCore3DId,
+  isValidThemeId,
+} from '../constants/osConstants';
 import { APPS_REGISTRY, DEFAULT_WEB_APPS, getHubApps } from '../registry/appsRegistry';
 import { useOSStore } from '../store/useOSStore';
 
@@ -10,11 +17,11 @@ interface LogEntry {
 }
 
 const WELCOME_LINES: LogEntry[] = [
-  { id: 1, kind: 'out', text: 'SxnOS v2.0 — เทอร์มินัลเชิงพื้นที่พร้อมใช้งาน' },
+  { id: 1, kind: 'out', text: 'SxnOS v3.0 — เทอร์มินัลเชิงพื้นที่ 3 มิติพร้อมใช้งาน' },
   {
     id: 2,
     kind: 'out',
-    text: 'พิมพ์ help เพื่อดูคำสั่งทั้งหมด (เช่น open focus, open sketch, open arcade, neofetch)',
+    text: 'พิมพ์ help เพื่อดูคำสั่งทั้งหมด (เช่น core quantum, open holo-earth, neofetch)',
   },
 ];
 
@@ -26,6 +33,9 @@ export function TerminalApp() {
     toggleEcoMode,
     uiSfxEnabled,
     toggleUiSfx,
+    active3DCore,
+    setActive3DCore,
+    backdrop3DStatus,
     openApp,
     customApps,
     notes,
@@ -80,11 +90,12 @@ export function TerminalApp() {
             'คำสั่งที่รองรับ:',
             '  help                 แสดงคำสั่งทั้งหมด',
             '  projects             แสดงรายชื่อแอปและโปรเจกต์ทั้งหมด',
-            '  open <id>            เปิดแอป (เช่น open focus, open sketch, open arcade, open notes)',
+            '  open <id>            เปิดแอป (เช่น open holo-earth, open focus, open sketch, open arcade)',
+            '  core <id>            สลับแกน 3 มิติ (quantum | neural-globe | tesseract)',
             '  theme <id>           เปลี่ยนธีม (midnight-aurora | cyber-neon | deep-ocean)',
             '  eco                  สลับโหมดประหยัดพลังงาน',
             '  sfx                  เปิด/ปิด เสียง UI',
-            '  neofetch             แสดงข้อมูลสรุป SxnOS v2.0',
+            '  neofetch             แสดงข้อมูลสรุป SxnOS v3.0',
             '  date                 แสดงวันและเวลาปัจจุบัน',
             '  clear                ล้างหน้าจอเทอร์มินัล',
           ].join('\n'),
@@ -93,10 +104,36 @@ export function TerminalApp() {
 
       case 'projects': {
         const all = getHubApps(customApps);
-        const lines = all.map((a) => `  • ${a.id.padEnd(14, ' ')} ${a.title}${a.url ? ` (${a.url})` : ''}`);
+        const lines = all.map(
+          (a) => `  • ${a.id.padEnd(14, ' ')} ${a.title}${a.url ? ` (${a.url})` : ''}`
+        );
         out.push({
           kind: 'out',
           text: `โปรเจกต์และแอปใน SxnOS (${all.length}):\n${lines.join('\n')}`,
+        });
+        break;
+      }
+
+      case 'core': {
+        if (!arg) {
+          out.push({
+            kind: 'out',
+            text: `แกน 3 มิติปัจจุบัน: ${active3DCore} (${CORES_3D[active3DCore].name})\nตัวเลือก: ${CORE_3D_IDS.join(' | ')}`,
+          });
+          break;
+        }
+        const normalized = arg.toLowerCase();
+        if (!isValidCore3DId(normalized)) {
+          out.push({
+            kind: 'err',
+            text: `ไม่พบแกน 3 มิติ "${arg}" — ใช้ได้: ${CORE_3D_IDS.join(' | ')}`,
+          });
+          break;
+        }
+        setActive3DCore(normalized);
+        out.push({
+          kind: 'out',
+          text: `เปลี่ยนแกน 3 มิติเป็น ${CORES_3D[normalized].name} (${normalized}) เรียบร้อยแล้ว`,
         });
         break;
       }
@@ -105,7 +142,7 @@ export function TerminalApp() {
         if (!arg) {
           out.push({
             kind: 'err',
-            text: 'ระบุชื่อแอปด้วย เช่น: open focus, open sketch หรือ open arcade',
+            text: 'ระบุชื่อแอปด้วย เช่น: open holo-earth, open focus หรือ open sketch',
           });
           break;
         }
@@ -154,7 +191,7 @@ export function TerminalApp() {
         toggleEcoMode();
         out.push({
           kind: 'out',
-          text: `โหมดประหยัดพลังงาน: ${nextEco ? 'เปิดแล้ว (Blur 0px)' : 'ปิดแล้ว (Glass 12px)'}`,
+          text: `โหมดประหยัดพลังงาน: ${nextEco ? 'เปิดแล้ว (Blur 0px · พัก 3D)' : 'ปิดแล้ว (Glass 12px · 3D พร้อม)'}`,
         });
         break;
       }
@@ -173,9 +210,10 @@ export function TerminalApp() {
         out.push({
           kind: 'out',
           text: [
-            '   ✦ SxnOS v2.0 (Luminous Glass + Lazy Chunks)',
+            '   ✦ SxnOS v3.0 (Hyper-Spatial 3D Core + Sci-Fi HUD)',
+            `   แกน 3 มิติ:   ${CORES_3D[active3DCore].name} (${active3DCore} · ${backdrop3DStatus})`,
             `   ธีม:        ${THEMES[theme].name} (${theme})`,
-            `   พื้นหลัง:    ${customWallpaper ? 'ภาพกำหนดเอง (พักออโรร่า)' : 'ออโรร่าสด'}`,
+            `   พื้นหลัง:    ${customWallpaper ? 'ภาพกำหนดเอง (พัก 3D/ออโรร่า)' : ecoMode ? 'ออโรร่า 2D (โหมดประหยัด)' : 'Three.js 3D Core'}`,
             `   โหมดประหยัด: ${ecoMode ? 'ON' : 'OFF'}`,
             `   เสียง UI:    ${uiSfxEnabled ? 'ON' : 'OFF'}`,
             `   หน้าจอ:      ${viewport.width} × ${viewport.height}`,
@@ -250,7 +288,7 @@ export function TerminalApp() {
           autoComplete="off"
           spellCheck={false}
           aria-label="ช่องพิมพ์คำสั่งเทอร์มินัล"
-          placeholder="help, projects, open notes, neofetch..."
+          placeholder="help, core tesseract, neofetch..."
           onChange={(e) => setInput(e.target.value)}
           className="flex-1 min-w-0 bg-transparent text-emerald-100 placeholder:text-emerald-200/35 focus:outline-none font-mono"
         />

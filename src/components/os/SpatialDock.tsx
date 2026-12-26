@@ -15,7 +15,13 @@ export function SpatialDock() {
         bottom: 'calc(12px + var(--sxn-safe-bottom))',
       }}
     >
-      <div className="sxn-glass-strong flex items-center gap-2 sm:gap-2.5 px-3 py-2 rounded-[28px] max-w-[calc(100vw-24px)]">
+      <div className="sxn-glass-strong sxn-hud-panel sxn-dock-rail flex items-center gap-2 sm:gap-2.5 px-3.5 py-2 rounded-[28px] max-w-[calc(100vw-24px)]">
+        {/* Top luminous plasma rim accent */}
+        <span
+          aria-hidden="true"
+          className="sxn-plasma-rule pointer-events-none absolute inset-x-6 top-0 h-px opacity-80"
+        />
+
         {dockApps.map((app) => {
           const win = windows.find((w) => w.appId === app.id);
           const isOpen = Boolean(win);
@@ -35,7 +41,9 @@ export function SpatialDock() {
               <span
                 className="sxn-dock-icon rounded-[16px]"
                 style={{
-                  boxShadow: isActive ? '0 0 0 2px rgba(165, 243, 252, 0.72)' : undefined,
+                  boxShadow: isActive
+                    ? '0 0 0 2px rgba(103, 232, 249, 0.8), 0 0 18px rgba(34, 211, 238, 0.45)'
+                    : undefined,
                 }}
               >
                 <SquircleIcon
@@ -47,16 +55,16 @@ export function SpatialDock() {
                 />
               </span>
 
-              {/* Active/open indicator dot */}
+              {/* Glowing active-app underbar */}
               <span
                 aria-hidden="true"
                 className={`h-1 rounded-full transition-all duration-150 ${
                   isActive
-                    ? 'w-4 bg-cyan-200 shadow-[0_0_8px_rgba(103,232,249,0.95)]'
+                    ? 'w-5 bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.95)]'
                     : isMinimized
-                      ? 'w-1.5 bg-amber-300/95'
+                      ? 'w-2 bg-amber-300/95 shadow-[0_0_6px_rgba(252,211,77,0.75)]'
                       : isOpen
-                        ? 'w-1.5 bg-white/80'
+                        ? 'w-2 bg-white/80'
                         : 'w-1 bg-transparent'
                 }`}
               />

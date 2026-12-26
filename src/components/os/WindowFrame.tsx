@@ -273,14 +273,36 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
       onPointerDown={() => {
         if (!isActive) focusWindow(win.windowId);
       }}
-      className={`sxn-window-enter fixed top-0 left-0 flex flex-col rounded-[26px] overflow-hidden sxn-glass ${
-        isActive ? 'sxn-window-shadow-active' : 'opacity-[0.94]'
+      className={`sxn-window-enter sxn-hud-panel fixed top-0 left-0 flex flex-col rounded-[26px] overflow-hidden sxn-glass ${
+        isActive ? 'sxn-window-shadow-active' : 'opacity-95'
       }`}
       style={win.isMaximized ? maximizedStyle : floatingStyle}
     >
+      {/* Precision HUD Corner Ticks */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t border-l border-cyan-300/60 rounded-tl-sm z-20"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t border-r border-cyan-300/60 rounded-tr-sm z-20"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b border-l border-cyan-300/50 rounded-bl-sm z-20"
+      />
+
+      {/* Glowing Header Accent Line */}
+      <span
+        aria-hidden="true"
+        className={`sxn-plasma-rule pointer-events-none absolute inset-x-0 top-0 h-[1.5px] z-20 transition-opacity ${
+          isActive ? 'opacity-100' : 'opacity-40'
+        }`}
+      />
+
       {/* Title Bar */}
       <div
-        className="sxn-os-chrome shrink-0 flex items-center justify-between gap-2 px-3.5 h-11 border-b border-white/14 bg-white/[0.06] cursor-grab active:cursor-grabbing touch-none"
+        className="sxn-os-chrome relative shrink-0 flex items-center justify-between gap-2 px-3.5 h-11 border-b border-cyan-200/15 bg-white/5 cursor-grab active:cursor-grabbing touch-none"
         data-testid={`win-titlebar-${app.id}`}
         onPointerDown={handleTitlePointerDown}
         onPointerMove={handleTitlePointerMove}

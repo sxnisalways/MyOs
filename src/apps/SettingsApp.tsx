@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import {
   Activity,
+  Box,
   Check,
   Download,
   ImagePlus,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react';
 import { SquircleIcon } from '../components/os/AppIcon';
 import {
+  CORE_3D_IDS,
+  CORES_3D,
   MAX_PINNED_DOCK_APPS,
   MOBILE_MAX_DOCK_APPS,
   THEME_IDS,
@@ -112,6 +115,10 @@ export function SettingsApp() {
     toggleEcoMode,
     uiSfxEnabled,
     toggleUiSfx,
+    active3DCore,
+    setActive3DCore,
+    backdrop3DEnabled,
+    toggleBackdrop3D,
     customWallpaper,
     setCustomWallpaper,
     clearCustomWallpaper,
@@ -183,7 +190,7 @@ export function SettingsApp() {
     setFeedback({
       ok: true,
       message:
-        'ส่งออกข้อมูลธีม โหมดประหยัด เสียง UI Dock เว็บแอป โน้ต โฟกัส และสถิติเกมอาร์เคดเป็น JSON เรียบร้อยแล้ว',
+        'ส่งออกข้อมูลธีม แกน 3 มิติ โหมดประหยัด เสียง UI Dock เว็บแอป โน้ต โฟกัส และสถิติเกมอาร์เคดเป็น JSON เรียบร้อยแล้ว',
     });
   };
 
@@ -197,9 +204,87 @@ export function SettingsApp() {
   };
 
   const allPinnableApps = [...APPS_REGISTRY, ...DEFAULT_WEB_APPS, ...customApps];
+  const is3DBlockedByMode = ecoMode || Boolean(customWallpaper);
 
   return (
     <div className="sxn-scroll h-full w-full p-4 sm:p-5 space-y-4">
+      {/* 3D Holographic Core Selector & Toggle */}
+      <section className="sxn-glass-card rounded-2xl p-4 space-y-3" data-testid="settings-3d-section">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-cyan-400/20 border border-cyan-200/35 flex items-center justify-center text-cyan-100 shrink-0 mt-0.5">
+              <Box className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">เปิดฉากหลัง 3 มิติ</h2>
+              <p className="text-xs text-slate-200/75">
+                {ecoMode
+                  ? 'พักฉากหลัง 3 มิติอัตโนมัติขณะเปิดโหมดประหยัดพลังงาน'
+                  : customWallpaper
+                    ? 'พักฉากหลัง 3 มิติอัตโนมัติขณะใช้งานภาพพื้นหลังกำหนดเอง'
+                    : 'เลือกโมเดลโฮโลแกรม 3 มิติแบบเรียลไทม์ (จำกัด 1 WebGL Context เพื่อประหยัด RAM)'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={backdrop3DEnabled && !is3DBlockedByMode}
+            disabled={is3DBlockedByMode}
+            data-testid="settings-3d-toggle"
+            aria-label="เปิดฉากหลัง 3 มิติ"
+            onClick={toggleBackdrop3D}
+            className={`relative shrink-0 w-12 h-7 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+              backdrop3DEnabled && !is3DBlockedByMode
+                ? 'bg-cyan-400/85 border-cyan-200/70'
+                : 'bg-white/15 border-white/25'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                backdrop3DEnabled && !is3DBlockedByMode ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {CORE_3D_IDS.map((coreId) => {
+            const def = CORES_3D[coreId];
+            const isSelected = active3DCore === coreId;
+            return (
+              <button
+                key={coreId}
+                type="button"
+                data-testid={`settings-core-${coreId}`}
+                aria-pressed={isSelected}
+                onClick={() => setActive3DCore(coreId)}
+                className={`sxn-pressable flex flex-col gap-1.5 p-2.5 rounded-xl border text-left min-w-0 ${
+                  isSelected
+                    ? 'bg-cyan-400/20 border-cyan-200/60 ring-1 ring-cyan-200/35'
+                    : 'bg-white/5 border-white/15 hover:bg-white/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold text-white"
+                    style={{
+                      background: `linear-gradient(135deg, ${def.primaryHex}66, ${def.secondaryHex}66)`,
+                    }}
+                  >
+                    {def.code}
+                  </span>
+                  {isSelected ? <Check className="w-3.5 h-3.5 text-cyan-200" aria-hidden="true" /> : null}
+                </div>
+                <div className="text-xs font-semibold text-white truncate">{def.name}</div>
+                <div className="text-[11px] text-slate-200/70 line-clamp-2">{def.tagline}</div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Aurora Theme Switcher */}
       <section className="space-y-2.5">
         <div>
@@ -223,7 +308,7 @@ export function SettingsApp() {
                 className={`sxn-pressable flex flex-col gap-2 p-2.5 rounded-2xl border text-left min-w-0 ${
                   isSelected
                     ? 'bg-white/20 border-cyan-200/60 ring-1 ring-cyan-200/35'
-                    : 'bg-white/8 border-white/15 hover:bg-white/14'
+                    : 'bg-white/10 border-white/15 hover:bg-white/15'
                 }`}
               >
                 <div
@@ -252,7 +337,7 @@ export function SettingsApp() {
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-white">ภาพพื้นหลังกำหนดเอง</h3>
             <p className="text-xs text-slate-200/70">
-              ย่อและบีบอัดอัตโนมัติ (≤ 1280px, ≤ 350 KB) พร้อมพักแคนวาสออโรร่าเพื่อลดการใช้ RAM
+              ย่อและบีบอัดอัตโนมัติ (≤ 1280px, ≤ 350 KB) พร้อมพักแคนวาสออโรร่าและ 3 มิติเพื่อลดการใช้ RAM
             </p>
           </div>
 
