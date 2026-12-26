@@ -12,13 +12,39 @@ export const MIN_WINDOW_HEIGHT_PX = 220;
 export const AURORA_CANVAS_MAX_WIDTH = 360;
 export const AURORA_CANVAS_MAX_HEIGHT = 200;
 export const AURORA_TARGET_FPS = 30;
+export const MAX_PINNED_DOCK_APPS = 8;
+export const MOBILE_MAX_DOCK_APPS = 4;
+export const SKETCH_CANVAS_DPR_CAP = 1.5;
+export const SKETCH_MAX_BYTES = 350 * 1024;
+export const WALLPAPER_MAX_BYTES = 350 * 1024;
+export const WALLPAPER_MAX_WIDTH = 1280;
 
 export const STORAGE_KEYS = {
   STATE: 'sxnos.state.v1',
   CUSTOM_APPS: 'sxnos.customApps.v1',
   NOTES: 'sxnos.notes.v1',
   ARCADE: 'sxnos.arcade.v1',
+  FOCUS: 'sxnos.focus.v1',
+  SKETCH: 'sxnos.sketch.v1',
+  WALLPAPER: 'sxnos.wallpaper.v1',
 } as const;
+
+export interface FocusTodoItem {
+  id: string;
+  text: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface FocusData {
+  todos: FocusTodoItem[];
+  completedSessions: number;
+}
+
+export const DEFAULT_FOCUS_DATA: FocusData = {
+  todos: [],
+  completedSessions: 0,
+};
 
 export const ARCADE_SKIN_IDS = [
   'aurora-cyan',

@@ -10,8 +10,12 @@ interface LogEntry {
 }
 
 const WELCOME_LINES: LogEntry[] = [
-  { id: 1, kind: 'out', text: 'SxnOS v1.2 — เทอร์มินัลเชิงพื้นที่พร้อมใช้งาน' },
-  { id: 2, kind: 'out', text: 'พิมพ์ help เพื่อดูคำสั่งทั้งหมด (เช่น open arcade, open notes, neofetch)' },
+  { id: 1, kind: 'out', text: 'SxnOS v2.0 — เทอร์มินัลเชิงพื้นที่พร้อมใช้งาน' },
+  {
+    id: 2,
+    kind: 'out',
+    text: 'พิมพ์ help เพื่อดูคำสั่งทั้งหมด (เช่น open focus, open sketch, open arcade, neofetch)',
+  },
 ];
 
 export function TerminalApp() {
@@ -25,6 +29,8 @@ export function TerminalApp() {
     openApp,
     customApps,
     notes,
+    focusData,
+    customWallpaper,
     viewport,
     visibleWindowCount,
   } = useOSStore();
@@ -74,11 +80,11 @@ export function TerminalApp() {
             'คำสั่งที่รองรับ:',
             '  help                 แสดงคำสั่งทั้งหมด',
             '  projects             แสดงรายชื่อแอปและโปรเจกต์ทั้งหมด',
-            '  open <id>            เปิดแอป (เช่น open arcade, open notes, open guesssong)',
+            '  open <id>            เปิดแอป (เช่น open focus, open sketch, open arcade, open notes)',
             '  theme <id>           เปลี่ยนธีม (midnight-aurora | cyber-neon | deep-ocean)',
             '  eco                  สลับโหมดประหยัดพลังงาน',
             '  sfx                  เปิด/ปิด เสียง UI',
-            '  neofetch             แสดงข้อมูลสรุป SxnOS',
+            '  neofetch             แสดงข้อมูลสรุป SxnOS v2.0',
             '  date                 แสดงวันและเวลาปัจจุบัน',
             '  clear                ล้างหน้าจอเทอร์มินัล',
           ].join('\n'),
@@ -97,7 +103,10 @@ export function TerminalApp() {
 
       case 'open': {
         if (!arg) {
-          out.push({ kind: 'err', text: 'ระบุชื่อแอปด้วย เช่น: open arcade หรือ open notes' });
+          out.push({
+            kind: 'err',
+            text: 'ระบุชื่อแอปด้วย เช่น: open focus, open sketch หรือ open arcade',
+          });
           break;
         }
         const target = arg.toLowerCase();
@@ -164,12 +173,14 @@ export function TerminalApp() {
         out.push({
           kind: 'out',
           text: [
-            '   ✦ SxnOS v1.2 (Luminous Glass + Arcade)',
+            '   ✦ SxnOS v2.0 (Luminous Glass + Lazy Chunks)',
             `   ธีม:        ${THEMES[theme].name} (${theme})`,
+            `   พื้นหลัง:    ${customWallpaper ? 'ภาพกำหนดเอง (พักออโรร่า)' : 'ออโรร่าสด'}`,
             `   โหมดประหยัด: ${ecoMode ? 'ON' : 'OFF'}`,
             `   เสียง UI:    ${uiSfxEnabled ? 'ON' : 'OFF'}`,
             `   หน้าจอ:      ${viewport.width} × ${viewport.height}`,
             `   หน้าต่าง:     ${visibleWindowCount} เปิดอยู่`,
+            `   งานโฟกัส:    ${focusData.todos.length} รายการ (${focusData.completedSessions} รอบ)`,
             `   โน้ต:        ${notes.length} รายการ`,
             `   เว็บที่เพิ่ม:   ${customApps.length} รายการ`,
           ].join('\n'),

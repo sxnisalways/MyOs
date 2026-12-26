@@ -301,3 +301,47 @@ export function playGameOver(): void {
     // Gracefully ignore audio errors
   }
 }
+
+export function playFocusComplete(): void {
+  try {
+    const ctx = getReadyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.09;
+      const stop = start + 0.56;
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, start);
+
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freq * 2, start);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.value = 0.22;
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.05, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+
+      osc1.connect(gain);
+      osc2.connect(overtoneGain);
+      overtoneGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.onended = () => safeDisconnect([osc1, osc2, overtoneGain, gain]);
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(stop);
+      osc2.stop(stop);
+    });
+  } catch {
+    // Gracefully ignore audio errors
+  }
+}

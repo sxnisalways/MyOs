@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Leaf, Pause, Play, Search, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { MOBILE_MAX_DOCK_APPS } from '../../constants/osConstants';
 import { APPS_REGISTRY, DEFAULT_WEB_APPS, getPinnedDockApps } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
 import { audioEngine, useAudioEngine } from '../../utils/audioEngine';
@@ -22,6 +23,7 @@ export function MobileLauncher() {
     toggleUiSfx,
     toggleSpotlight,
     openApp,
+    pinnedDockIds,
     customApps,
   } = useOSStore();
   const audio = useAudioEngine();
@@ -48,7 +50,7 @@ export function MobileLauncher() {
     ...DEFAULT_WEB_APPS,
     ...customApps,
   ];
-  const mobileDockApps = getPinnedDockApps().slice(0, 4);
+  const mobileDockApps = getPinnedDockApps(pinnedDockIds, customApps).slice(0, MOBILE_MAX_DOCK_APPS);
 
   return (
     <div

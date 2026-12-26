@@ -8,11 +8,18 @@ import {
   getWindowMinY,
 } from '../../constants/osConstants';
 import type { AppDefinition } from '../../registry/appsRegistry';
-import { useOSStore, type WindowState } from '../../store/useOSStore';
+import { clampWindowBounds, useOSStore, type WindowState } from '../../store/useOSStore';
 import { SquircleIcon } from './AppIcon';
 import { WindowErrorBoundary } from './WindowErrorBoundary';
 
 type ResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 interface WindowFrameProps {
   win: WindowState;
@@ -44,7 +51,9 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     setIsInteracting,
   } = useOSStore();
 
+  const sectionRef = useRef<HTMLElement | null>(null);
   const gestureRef = useRef<GestureState | null>(null);
+  const liveBoundsRef = useRef<WindowBounds | null>(null);
   const isActive = activeWindowId === win.windowId;
 
   if (win.isMinimized) {
@@ -52,9 +61,23 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
   }
 
   const minY = Math.max(WINDOW_MIN_Y_PX, getWindowMinY());
+  const safeY = Math.max(minY, win.y);
 
-  const endGesture = (target: HTMLElement, pointerId: number) => {
-    if (gestureRef.current && gestureRef.current.pointerId === pointerId) {
+  const applyLiveDomBounds = (bounds: WindowBounds, mode: 'drag' | 'resize') => {
+    const el = sectionRef.current;
+    if (!el) return;
+    el.style.transform = `translate3d(${bounds.x}px, ${bounds.y}px, 0)`;
+    if (mode === 'resize') {
+      el.style.width = `${bounds.width}px`;
+      el.style.height = `${bounds.height}px`;
+    }
+  };
+
+  const endGesture = (target: HTMLElement | null, pointerId: number) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== pointerId) return;
+
+    if (target) {
       try {
         if (target.hasPointerCapture(pointerId)) {
           target.releasePointerCapture(pointerId);
@@ -62,9 +85,20 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
       } catch {
         // Ignore release race
       }
-      gestureRef.current = null;
-      setIsInteracting(false);
     }
+
+    const finalBounds = liveBoundsRef.current;
+    gestureRef.current = null;
+    liveBoundsRef.current = null;
+
+    if (sectionRef.current) {
+      sectionRef.current.style.willChange = '';
+    }
+
+    if (finalBounds) {
+      updateWindowBounds(win.windowId, finalBounds);
+    }
+    setIsInteracting(false);
   };
 
   const handleTitlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -72,20 +106,32 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     const targetEl = event.target as HTMLElement;
     if (targetEl.closest('[data-window-control="true"]')) return;
 
-    focusWindow(win.windowId);
+    if (!isActive) {
+      focusWindow(win.windowId);
+    }
     if (win.isMaximized) return;
 
     event.currentTarget.setPointerCapture(event.pointerId);
+    const startBounds: WindowBounds = {
+      x: win.x,
+      y: safeY,
+      width: win.width,
+      height: win.height,
+    };
     gestureRef.current = {
       mode: 'drag',
       pointerId: event.pointerId,
       startClientX: event.clientX,
       startClientY: event.clientY,
-      startX: win.x,
-      startY: win.y,
-      startWidth: win.width,
-      startHeight: win.height,
+      startX: startBounds.x,
+      startY: startBounds.y,
+      startWidth: startBounds.width,
+      startHeight: startBounds.height,
     };
+    liveBoundsRef.current = startBounds;
+    if (sectionRef.current) {
+      sectionRef.current.style.willChange = 'transform';
+    }
     setIsInteracting(true);
   };
 
@@ -96,12 +142,17 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     const dx = event.clientX - gesture.startClientX;
     const dy = event.clientY - gesture.startClientY;
 
-    updateWindowBounds(win.windowId, {
-      x: gesture.startX + dx,
-      y: Math.max(minY, gesture.startY + dy),
-      width: gesture.startWidth,
-      height: gesture.startHeight,
-    });
+    const clamped = clampWindowBounds(
+      {
+        x: gesture.startX + dx,
+        y: Math.max(minY, gesture.startY + dy),
+        width: gesture.startWidth,
+        height: gesture.startHeight,
+      },
+      viewport
+    );
+    liveBoundsRef.current = clamped;
+    applyLiveDomBounds(clamped, 'drag');
   };
 
   const handleResizePointerDown =
@@ -110,20 +161,32 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
       if (win.isMaximized) return;
 
       event.stopPropagation();
-      focusWindow(win.windowId);
+      if (!isActive) {
+        focusWindow(win.windowId);
+      }
       event.currentTarget.setPointerCapture(event.pointerId);
 
+      const startBounds: WindowBounds = {
+        x: win.x,
+        y: safeY,
+        width: win.width,
+        height: win.height,
+      };
       gestureRef.current = {
         mode: 'resize',
         direction,
         pointerId: event.pointerId,
         startClientX: event.clientX,
         startClientY: event.clientY,
-        startX: win.x,
-        startY: win.y,
-        startWidth: win.width,
-        startHeight: win.height,
+        startX: startBounds.x,
+        startY: startBounds.y,
+        startWidth: startBounds.width,
+        startHeight: startBounds.height,
       };
+      liveBoundsRef.current = startBounds;
+      if (sectionRef.current) {
+        sectionRef.current.style.willChange = 'transform, width, height';
+      }
       setIsInteracting(true);
     };
 
@@ -136,48 +199,54 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     const dy = event.clientY - gesture.startClientY;
     const dir = gesture.direction ?? 'se';
 
+    const minX = 12;
+    const maxRight = Math.max(minX + MIN_WINDOW_WIDTH_PX, viewport.width - 12);
+    const maxBottom = Math.max(minY + MIN_WINDOW_HEIGHT_PX, viewport.height - DOCK_CLEARANCE_PX);
+
     let nextX = gesture.startX;
     let nextY = gesture.startY;
     let nextWidth = gesture.startWidth;
     let nextHeight = gesture.startHeight;
 
     if (dir.includes('e')) {
-      nextWidth = Math.max(MIN_WINDOW_WIDTH_PX, gesture.startWidth + dx);
+      const rightEdge = Math.min(maxRight, gesture.startX + gesture.startWidth + dx);
+      nextWidth = Math.max(MIN_WINDOW_WIDTH_PX, rightEdge - gesture.startX);
     }
     if (dir.includes('s')) {
-      nextHeight = Math.max(MIN_WINDOW_HEIGHT_PX, gesture.startHeight + dy);
+      const bottomEdge = Math.min(maxBottom, gesture.startY + gesture.startHeight + dy);
+      nextHeight = Math.max(MIN_WINDOW_HEIGHT_PX, bottomEdge - gesture.startY);
     }
     if (dir.includes('w')) {
-      const candidate = gesture.startWidth - dx;
-      if (candidate >= MIN_WINDOW_WIDTH_PX) {
-        nextWidth = candidate;
-        nextX = gesture.startX + dx;
-      } else {
-        nextWidth = MIN_WINDOW_WIDTH_PX;
-        nextX = gesture.startX + (gesture.startWidth - MIN_WINDOW_WIDTH_PX);
-      }
+      const rightEdge = gesture.startX + gesture.startWidth;
+      const desiredLeft = Math.max(minX, gesture.startX + dx);
+      const maxLeft = rightEdge - MIN_WINDOW_WIDTH_PX;
+      nextX = Math.min(desiredLeft, maxLeft);
+      nextWidth = rightEdge - nextX;
     }
     if (dir.includes('n')) {
-      const candidate = gesture.startHeight - dy;
-      if (candidate >= MIN_WINDOW_HEIGHT_PX && gesture.startY + dy >= minY) {
-        nextHeight = candidate;
-        nextY = gesture.startY + dy;
-      }
+      const bottomEdge = gesture.startY + gesture.startHeight;
+      const desiredTop = Math.max(minY, gesture.startY + dy);
+      const maxTop = bottomEdge - MIN_WINDOW_HEIGHT_PX;
+      nextY = Math.min(desiredTop, maxTop);
+      nextHeight = bottomEdge - nextY;
     }
 
-    updateWindowBounds(win.windowId, {
-      x: nextX,
-      y: Math.max(minY, nextY),
-      width: nextWidth,
-      height: nextHeight,
-    });
+    const clamped = clampWindowBounds(
+      {
+        x: nextX,
+        y: Math.max(minY, nextY),
+        width: nextWidth,
+        height: nextHeight,
+      },
+      viewport
+    );
+    liveBoundsRef.current = clamped;
+    applyLiveDomBounds(clamped, 'resize');
   };
 
   const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
     endGesture(event.currentTarget, event.pointerId);
   };
-
-  const safeY = Math.max(minY, win.y);
 
   const maximizedStyle = {
     transform: `translate3d(12px, ${minY}px, 0)`,
@@ -195,6 +264,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
 
   return (
     <section
+      ref={sectionRef}
       aria-label={app.title}
       data-testid={`window-${app.id}`}
       data-window-id={win.windowId}
@@ -216,6 +286,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
         onPointerMove={handleTitlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handlePointerEnd}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest('[data-window-control="true"]')) return;
           toggleMaximizeWindow(win.windowId);
@@ -299,6 +370,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute top-0 left-3 right-3 h-1.5 cursor-ns-resize touch-none"
           />
           <div
@@ -307,6 +379,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute bottom-0 left-3 right-3 h-1.5 cursor-ns-resize touch-none"
           />
           <div
@@ -315,6 +388,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute left-0 top-3 bottom-3 w-1.5 cursor-ew-resize touch-none"
           />
           <div
@@ -323,6 +397,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute right-0 top-3 bottom-3 w-1.5 cursor-ew-resize touch-none"
           />
           <div
@@ -331,6 +406,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute top-0 left-0 w-3.5 h-3.5 cursor-nwse-resize touch-none"
           />
           <div
@@ -339,6 +415,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute top-0 right-0 w-3.5 h-3.5 cursor-nesw-resize touch-none"
           />
           <div
@@ -347,6 +424,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute bottom-0 left-0 w-3.5 h-3.5 cursor-nesw-resize touch-none"
           />
           <div
@@ -356,6 +434,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
             className="absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize touch-none flex items-end justify-end p-1.5"
           >
             <span className="w-2.5 h-2.5 border-r-2 border-b-2 border-white/45 rounded-br-sm pointer-events-none" />

@@ -5,8 +5,10 @@ import {
   Headphones,
   Leaf,
   Palette,
+  PenTool,
   RotateCcw,
   Search,
+  Timer,
   Volume2,
   VolumeX,
   X,
@@ -122,6 +124,32 @@ export function SpotlightModal() {
         icon: (
           <span className="w-8 h-8 rounded-[10px] bg-fuchsia-500/24 border border-fuchsia-300/40 flex items-center justify-center text-fuchsia-100 shrink-0">
             <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+          </span>
+        ),
+      },
+      {
+        id: 'action-start-focus',
+        label: 'เริ่มจับเวลาโฟกัส (Pomodoro)',
+        subtitle: 'เปิดแอปโฟกัส พร้อมรายการงานวันนี้และเพลงสเปเชียล',
+        keywords: 'โฟกัส focus pomodoro timer todo งาน',
+        group: 'คำสั่ง',
+        action: () => openApp('focus'),
+        icon: (
+          <span className="w-8 h-8 rounded-[10px] bg-amber-500/24 border border-amber-300/40 flex items-center justify-center text-amber-100 shrink-0">
+            <Timer className="w-4 h-4" aria-hidden="true" />
+          </span>
+        ),
+      },
+      {
+        id: 'action-open-sketch',
+        label: 'เปิดไวท์บอร์ดกระจก',
+        subtitle: 'วาดภาพ จดไอเดียด้วยนิ้วหรือ Apple Pencil แล้วบันทึก PNG',
+        keywords: 'ไวท์บอร์ด วาดรูป sketch whiteboard draw',
+        group: 'คำสั่ง',
+        action: () => openApp('sketch'),
+        icon: (
+          <span className="w-8 h-8 rounded-[10px] bg-violet-500/24 border border-violet-300/40 flex items-center justify-center text-violet-100 shrink-0">
+            <PenTool className="w-4 h-4" aria-hidden="true" />
           </span>
         ),
       },

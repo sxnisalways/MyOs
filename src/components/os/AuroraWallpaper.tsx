@@ -132,14 +132,26 @@ function drawAuroraFrame(
 }
 
 export function AuroraWallpaper() {
-  const { theme, ecoMode, hasMaximizedWindow, activeMobileAppId, isMobile, setAuroraPauseReason } =
-    useOSStore();
+  const {
+    theme,
+    ecoMode,
+    customWallpaper,
+    hasMaximizedWindow,
+    activeMobileAppId,
+    isMobile,
+    setAuroraPauseReason,
+  } = useOSStore();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const parallaxRef = useRef<HTMLDivElement | null>(null);
   const phaseRef = useRef<number>(1.35);
   const themeDef = THEMES[theme];
 
   useEffect(() => {
+    if (customWallpaper) {
+      setAuroraPauseReason('custom-wallpaper');
+      return;
+    }
+
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -154,6 +166,7 @@ export function AuroraWallpaper() {
     const minFrameInterval = 1000 / AURORA_TARGET_FPS;
 
     const computePauseReason = (): AuroraPauseReason => {
+      if (customWallpaper) return 'custom-wallpaper';
       if (document.hidden) return 'tab-hidden';
       if (ecoMode) return 'eco-mode';
       if (motionQuery.matches) return 'reduced-motion';
@@ -232,7 +245,15 @@ export function AuroraWallpaper() {
       motionQuery.removeEventListener('change', onMotionChange);
       window.removeEventListener('pointermove', onPointerMove);
     };
-  }, [themeDef, ecoMode, hasMaximizedWindow, activeMobileAppId, isMobile, setAuroraPauseReason]);
+  }, [
+    themeDef,
+    ecoMode,
+    customWallpaper,
+    hasMaximizedWindow,
+    activeMobileAppId,
+    isMobile,
+    setAuroraPauseReason,
+  ]);
 
   return (
     <div
@@ -240,17 +261,32 @@ export function AuroraWallpaper() {
       style={{ backgroundColor: themeDef.baseColor }}
       aria-hidden="true"
     >
-      <div
-        ref={parallaxRef}
-        className="absolute inset-0 will-change-transform"
-        style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
-      >
-        <canvas
-          ref={canvasRef}
-          className="w-full h-full object-cover"
-          style={{ display: 'block' }}
-        />
-      </div>
+      {customWallpaper ? (
+        <>
+          <img
+            src={customWallpaper}
+            alt=""
+            data-testid="custom-wallpaper-img"
+            className="w-full h-full object-cover"
+          />
+          <div
+            data-testid="custom-wallpaper-scrim"
+            className="absolute inset-0 bg-[#050a18]/35"
+          />
+        </>
+      ) : (
+        <div
+          ref={parallaxRef}
+          className="absolute inset-0 will-change-transform"
+          style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
+        >
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full object-cover"
+            style={{ display: 'block' }}
+          />
+        </div>
+      )}
       {/* Gentle midnight sapphire edge vignette so luminous glass panels pop */}
       <div
         className="absolute inset-0"

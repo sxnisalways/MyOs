@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './index.css';
+import { registerServiceWorker } from './utils/swUpdate';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -14,10 +15,4 @@ createRoot(rootElement).render(
   </StrictMode>
 );
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Service worker registration failures are non-fatal for shell boot
-    });
-  });
-}
+registerServiceWorker();

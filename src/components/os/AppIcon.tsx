@@ -7,11 +7,13 @@ import {
   Headphones,
   Leaf,
   Music2,
+  PenTool,
   Rocket,
   SlidersHorizontal,
   Sparkles,
   StickyNote,
   Terminal,
+  Timer,
 } from 'lucide-react';
 import type { AppIconName } from '../../registry/appsRegistry';
 
@@ -46,6 +48,10 @@ export function AppIcon({ name, className = 'w-5 h-5' }: AppIconProps) {
       return <Gamepad2 className={className} aria-hidden="true" />;
     case 'rocket':
       return <Rocket className={className} aria-hidden="true" />;
+    case 'timer':
+      return <Timer className={className} aria-hidden="true" />;
+    case 'pen-tool':
+      return <PenTool className={className} aria-hidden="true" />;
     case 'sparkles':
       return <Sparkles className={className} aria-hidden="true" />;
   }

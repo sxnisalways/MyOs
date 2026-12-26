@@ -12,21 +12,27 @@ import {
 import {
   ARCADE_SKINS,
   DEFAULT_ARCADE_STATS,
+  DEFAULT_FOCUS_DATA,
   DOCK_CLEARANCE_PX,
   MAX_CONCURRENT_WINDOWS,
+  MAX_PINNED_DOCK_APPS,
   MIN_WINDOW_HEIGHT_PX,
   MIN_WINDOW_WIDTH_PX,
   MOBILE_BREAKPOINT_PX,
   STORAGE_KEYS,
+  WALLPAPER_MAX_BYTES,
   WINDOW_MIN_Y_PX,
   getWindowMinY,
   isValidArcadeSkinId,
   isValidThemeId,
   type ArcadeSkinId,
   type ArcadeStats,
+  type FocusData,
+  type FocusTodoItem,
   type ThemeId,
 } from '../constants/osConstants';
 import {
+  DEFAULT_PINNED_DOCK_IDS,
   getGradientPreset,
   isSafeHttpUrl,
   resolveAppById,
@@ -82,16 +88,18 @@ export interface PointerTelemetry {
 export type AuroraPauseReason =
   | 'running'
   | 'eco-mode'
+  | 'custom-wallpaper'
   | 'window-maximized'
   | 'mobile-sheet-open'
   | 'tab-hidden'
   | 'reduced-motion';
 
 interface PersistedOSState {
-  version: 2;
+  version: 3;
   theme: ThemeId;
   ecoMode: boolean;
   uiSfxEnabled: boolean;
+  pinnedDockIds: string[];
   windows: WindowState[];
   activeWindowId: string | null;
   activeIframeWindowId: string | null;
@@ -102,6 +110,7 @@ interface OSBackupPayload extends PersistedOSState {
   customApps: AppDefinition[];
   notes: NoteItem[];
   arcade: ArcadeStats;
+  focus: FocusData;
 }
 
 export interface OSBackupResult {
@@ -114,6 +123,9 @@ interface OSStoreValue {
   ecoMode: boolean;
   uiSfxEnabled: boolean;
   arcadeStats: ArcadeStats;
+  focusData: FocusData;
+  customWallpaper: string | null;
+  pinnedDockIds: string[];
   windows: WindowState[];
   customApps: AppDefinition[];
   notes: NoteItem[];
@@ -139,6 +151,15 @@ interface OSStoreValue {
   toggleUiSfx: () => void;
   recordArcadeRun: (score: number, maxCombo: number) => void;
   selectArcadeSkin: (skinId: ArcadeSkinId) => void;
+  addFocusTodo: (text: string) => FocusTodoItem | null;
+  toggleFocusTodo: (id: string) => void;
+  deleteFocusTodo: (id: string) => void;
+  clearCompletedFocusTodos: () => void;
+  incrementFocusSessions: () => void;
+  setCustomWallpaper: (dataUrl: string | null) => OSBackupResult;
+  clearCustomWallpaper: () => void;
+  toggleDockPin: (appId: string) => { ok: boolean; message?: string };
+  resetPinnedDock: () => void;
   openApp: (appId: string) => void;
   handleDockClick: (appId: string) => void;
   focusWindow: (windowId: string) => void;
@@ -194,7 +215,7 @@ function getSafeMaxTouchPoints(): number {
   return navigator.maxTouchPoints ?? 0;
 }
 
-function clampWindowBounds(
+export function clampWindowBounds(
   bounds: { x: number; y: number; width: number; height: number },
   viewport: ViewportState
 ): { x: number; y: number; width: number; height: number } {
@@ -467,16 +488,91 @@ function loadArcadeStats(): ArcadeStats {
   }
 }
 
+function sanitizeFocusData(candidate: unknown): FocusData {
+  if (!candidate || typeof candidate !== 'object') return DEFAULT_FOCUS_DATA;
+  const raw = candidate as Partial<FocusData>;
+  const completedSessions =
+    typeof raw.completedSessions === 'number' &&
+    Number.isFinite(raw.completedSessions) &&
+    raw.completedSessions >= 0
+      ? Math.floor(raw.completedSessions)
+      : 0;
+  const rawTodos = Array.isArray(raw.todos) ? raw.todos : [];
+  const todos: FocusTodoItem[] = [];
+  const seen = new Set<string>();
+  for (const item of rawTodos) {
+    if (!item || typeof item !== 'object') continue;
+    const t = item as Partial<FocusTodoItem>;
+    if (typeof t.id !== 'string' || !t.id.trim() || seen.has(t.id.trim())) continue;
+    if (typeof t.text !== 'string' || !t.text.trim()) continue;
+    seen.add(t.id.trim());
+    todos.push({
+      id: t.id.trim(),
+      text: t.text.trim().slice(0, 200),
+      done: Boolean(t.done),
+      createdAt:
+        typeof t.createdAt === 'number' && Number.isFinite(t.createdAt)
+          ? t.createdAt
+          : Date.now(),
+    });
+  }
+  return { todos, completedSessions };
+}
+
+function loadFocusData(): FocusData {
+  if (typeof window === 'undefined') return DEFAULT_FOCUS_DATA;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.FOCUS);
+    if (!raw) return DEFAULT_FOCUS_DATA;
+    return sanitizeFocusData(JSON.parse(raw));
+  } catch {
+    return DEFAULT_FOCUS_DATA;
+  }
+}
+
+function loadCustomWallpaper(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.WALLPAPER);
+    if (!raw) return null;
+    if (!raw.startsWith('data:image/') || raw.length > WALLPAPER_MAX_BYTES) {
+      return null;
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizePinnedDockIds(
+  candidate: unknown,
+  customApps: readonly AppDefinition[]
+): string[] {
+  if (!Array.isArray(candidate)) return [...DEFAULT_PINNED_DOCK_IDS];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const id of candidate) {
+    if (typeof id !== 'string' || seen.has(id)) continue;
+    if (resolveAppById(id, customApps)) {
+      seen.add(id);
+      result.push(id);
+      if (result.length >= MAX_PINNED_DOCK_APPS) break;
+    }
+  }
+  return result.length > 0 ? result : [...DEFAULT_PINNED_DOCK_IDS];
+}
+
 function loadInitialState(
   viewport: ViewportState,
   customApps: readonly AppDefinition[]
 ): PersistedOSState {
-  // TASK-002 Mandatory Fix: Boot cleanly into the Spatial Desktop Stage (zero auto-opened Welcome window)
+  // Boot cleanly into the Spatial Desktop Stage (zero auto-opened Welcome window)
   const fallback: PersistedOSState = {
-    version: 2,
+    version: 3,
     theme: 'midnight-aurora',
     ecoMode: false,
     uiSfxEnabled: true,
+    pinnedDockIds: [...DEFAULT_PINNED_DOCK_IDS],
     windows: [],
     activeWindowId: null,
     activeIframeWindowId: null,
@@ -488,15 +584,15 @@ function loadInitialState(
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.STATE);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PersistedOSState & { version: number }>;
+    const parsed = JSON.parse(raw) as Partial<Omit<PersistedOSState, 'version'> & { version: number }>;
     if (!parsed || typeof parsed !== 'object') return fallback;
 
     const theme: ThemeId = isValidThemeId(parsed.theme) ? parsed.theme : 'midnight-aurora';
     const ecoMode = typeof parsed.ecoMode === 'boolean' ? parsed.ecoMode : false;
     const uiSfxEnabled = typeof parsed.uiSfxEnabled === 'boolean' ? parsed.uiSfxEnabled : true;
 
-    // Migrate old v1 persisted states cleanly so the old Welcome window doesn't reappear on upgrade
-    if (parsed.version !== 2) {
+    // Migrate old v1 persisted states cleanly so the old Welcome window doesn't reappear
+    if (parsed.version !== 2 && parsed.version !== 3) {
       return {
         ...fallback,
         theme,
@@ -504,6 +600,11 @@ function loadInitialState(
         uiSfxEnabled,
       };
     }
+
+    const pinnedDockIds =
+      parsed.version === 3
+        ? sanitizePinnedDockIds(parsed.pinnedDockIds, customApps)
+        : [...DEFAULT_PINNED_DOCK_IDS];
 
     const rawWindows = Array.isArray(parsed.windows) ? parsed.windows : [];
     const seen = new Set<string>();
@@ -532,10 +633,11 @@ function loadInitialState(
     const capped = enforceWindowCap(sanitizedWindows, activeWindowId ?? '', customApps).windows;
 
     return {
-      version: 2,
+      version: 3,
       theme,
       ecoMode,
       uiSfxEnabled,
+      pinnedDockIds,
       windows: capped,
       activeWindowId,
       activeIframeWindowId,
@@ -551,6 +653,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const [customApps, setCustomApps] = useState<AppDefinition[]>(() => loadCustomApps());
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
   const [arcadeStats, setArcadeStats] = useState<ArcadeStats>(() => loadArcadeStats());
+  const [focusData, setFocusData] = useState<FocusData>(() => loadFocusData());
+  const [customWallpaper, setCustomWallpaperState] = useState<string | null>(() =>
+    loadCustomWallpaper()
+  );
   const [initialState] = useState<PersistedOSState>(() =>
     loadInitialState(getInitialViewport(), loadCustomApps())
   );
@@ -558,6 +664,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(initialState.theme);
   const [ecoMode, setEcoModeState] = useState<boolean>(initialState.ecoMode);
   const [uiSfxEnabled, setUiSfxEnabledState] = useState<boolean>(initialState.uiSfxEnabled);
+  const [pinnedDockIds, setPinnedDockIds] = useState<string[]>(initialState.pinnedDockIds);
   const [windows, setWindows] = useState<WindowState[]>(initialState.windows);
   const [activeWindowId, setActiveWindowId] = useState<string | null>(initialState.activeWindowId);
   const [activeIframeWindowId, setActiveIframeWindowId] = useState<string | null>(
@@ -619,10 +726,11 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const payload: PersistedOSState = {
-        version: 2,
+        version: 3,
         theme,
         ecoMode,
         uiSfxEnabled,
+        pinnedDockIds,
         windows,
         activeWindowId,
         activeIframeWindowId,
@@ -632,7 +740,16 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore quota / privacy mode storage errors
     }
-  }, [theme, ecoMode, uiSfxEnabled, windows, activeWindowId, activeIframeWindowId, hasVisited]);
+  }, [
+    theme,
+    ecoMode,
+    uiSfxEnabled,
+    pinnedDockIds,
+    windows,
+    activeWindowId,
+    activeIframeWindowId,
+    hasVisited,
+  ]);
 
   // Persist arcade stats
   useEffect(() => {
@@ -642,6 +759,15 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       // Ignore storage errors
     }
   }, [arcadeStats]);
+
+  // Persist focus Pomodoro & To-Do data
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.FOCUS, JSON.stringify(focusData));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [focusData]);
 
   // Persist custom web apps
   useEffect(() => {
@@ -803,6 +929,137 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const addFocusTodo = useCallback((text: string): FocusTodoItem | null => {
+    const trimmed = text.trim().slice(0, 200);
+    if (!trimmed) return null;
+    const item: FocusTodoItem = {
+      id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      text: trimmed,
+      done: false,
+      createdAt: Date.now(),
+    };
+    setFocusData((prev) => ({
+      ...prev,
+      todos: [item, ...prev.todos],
+    }));
+    playTap();
+    return item;
+  }, []);
+
+  const toggleFocusTodo = useCallback((id: string) => {
+    setFocusData((prev) => ({
+      ...prev,
+      todos: prev.todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
+    }));
+    playToggle();
+  }, []);
+
+  const deleteFocusTodo = useCallback((id: string) => {
+    setFocusData((prev) => ({
+      ...prev,
+      todos: prev.todos.filter((t) => t.id !== id),
+    }));
+    playTap();
+  }, []);
+
+  const clearCompletedFocusTodos = useCallback(() => {
+    setFocusData((prev) => ({
+      ...prev,
+      todos: prev.todos.filter((t) => !t.done),
+    }));
+    playTap();
+  }, []);
+
+  const incrementFocusSessions = useCallback(() => {
+    setFocusData((prev) => ({
+      ...prev,
+      completedSessions: prev.completedSessions + 1,
+    }));
+  }, []);
+
+  const setCustomWallpaper = useCallback(
+    (dataUrl: string | null): OSBackupResult => {
+      if (!dataUrl) {
+        try {
+          window.localStorage.removeItem(STORAGE_KEYS.WALLPAPER);
+        } catch {
+          // Ignore storage removal errors
+        }
+        setCustomWallpaperState(null);
+        playToggle();
+        showGuardrailNotice('กลับไปใช้พื้นหลังออโรร่าแล้ว');
+        return { ok: true, message: 'กลับไปใช้พื้นหลังออโรร่าแล้ว' };
+      }
+
+      if (!dataUrl.startsWith('data:image/')) {
+        return { ok: false, message: 'ไฟล์รูปภาพไม่ถูกต้อง' };
+      }
+      if (dataUrl.length > WALLPAPER_MAX_BYTES) {
+        return { ok: false, message: 'ขนาดภาพเกิน 350 KB หลังบีบอัด กรุณาเลือกรูปอื่น' };
+      }
+
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.WALLPAPER, dataUrl);
+      } catch {
+        return { ok: false, message: 'พื้นที่จัดเก็บเต็ม ไม่สามารถบันทึกภาพพื้นหลังได้' };
+      }
+      setCustomWallpaperState(dataUrl);
+      playToggle();
+      showGuardrailNotice('อัปเดตภาพพื้นหลังเรียบร้อยแล้ว');
+      return { ok: true, message: 'ตั้งค่าภาพพื้นหลังเรียบร้อยแล้ว' };
+    },
+    [showGuardrailNotice]
+  );
+
+  const clearCustomWallpaper = useCallback(() => {
+    setCustomWallpaper(null);
+  }, [setCustomWallpaper]);
+
+  const toggleDockPin = useCallback(
+    (appId: string): { ok: boolean; message?: string } => {
+      const app = resolveAppById(appId, customApps);
+      if (!app) {
+        return { ok: false, message: 'ไม่พบแอปที่ระบุ' };
+      }
+
+      let outcome: { ok: boolean; message?: string } = { ok: true };
+      setPinnedDockIds((prev) => {
+        if (prev.includes(appId)) {
+          if (prev.length <= 1) {
+            outcome = { ok: false, message: 'ต้องมีแอปปักหมุดอย่างน้อย 1 รายการ' };
+            return prev;
+          }
+          outcome = { ok: true, message: `ถอด ${app.shortTitle} ออกจาก Dock แล้ว` };
+          return prev.filter((id) => id !== appId);
+        }
+        if (prev.length >= MAX_PINNED_DOCK_APPS) {
+          outcome = {
+            ok: false,
+            message: `ปักหมุดบน Dock ได้สูงสุด ${MAX_PINNED_DOCK_APPS} แอป — ถอดแอปเดิมออกก่อน`,
+          };
+          return prev;
+        }
+        outcome = { ok: true, message: `ปักหมุด ${app.shortTitle} บน Dock แล้ว` };
+        return [...prev, appId];
+      });
+
+      if (outcome.ok) {
+        playToggle();
+      }
+      if (outcome.message) {
+        showGuardrailNotice(outcome.message);
+      }
+      return outcome;
+    },
+    [customApps, showGuardrailNotice]
+  );
+
+  const resetPinnedDock = useCallback(() => {
+    setPinnedDockIds([...DEFAULT_PINNED_DOCK_IDS]);
+    playToggle();
+    showGuardrailNotice('คืนค่า Dock เริ่มต้นเรียบร้อยแล้ว');
+  }, [showGuardrailNotice]);
+
   const openApp = useCallback(
     (appId: string) => {
       const app = resolveAppById(appId, customApps);
@@ -867,15 +1124,20 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         playTap();
       }
       setWindows((prev) => {
-        if (!prev.some((w) => w.windowId === windowId)) return prev;
-        const nextZ = getNextZIndex(prev);
+        const target = prev.find((w) => w.windowId === windowId);
+        if (!target) return prev;
+        const maxZ = prev.reduce((m, w) => Math.max(m, w.zIndex), 20);
+        if (activeWindowId === windowId && !target.isMinimized && target.zIndex >= maxZ) {
+          return prev;
+        }
+        const nextZ = maxZ + 1;
         return prev.map((w) =>
           w.windowId === windowId
             ? { ...w, isMinimized: false, zIndex: nextZ, lastFocusedAt: now }
             : w
         );
       });
-      setActiveWindowId(windowId);
+      setActiveWindowId((cur) => (cur === windowId ? cur : windowId));
     },
     [activeWindowId]
   );
@@ -977,9 +1239,19 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const updateWindowBounds = useCallback(
     (windowId: string, bounds: { x: number; y: number; width: number; height: number }) => {
       const clamped = clampWindowBounds(bounds, viewport);
-      setWindows((prev) =>
-        prev.map((w) => (w.windowId === windowId ? { ...w, ...clamped } : w))
-      );
+      setWindows((prev) => {
+        const target = prev.find((w) => w.windowId === windowId);
+        if (!target) return prev;
+        if (
+          target.x === clamped.x &&
+          target.y === clamped.y &&
+          target.width === clamped.width &&
+          target.height === clamped.height
+        ) {
+          return prev;
+        }
+        return prev.map((w) => (w.windowId === windowId ? { ...w, ...clamped } : w));
+      });
     },
     [viewport]
   );
@@ -1051,6 +1323,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const removeCustomApp = useCallback(
     (appId: string) => {
       setCustomApps((prev) => prev.filter((a) => a.id !== appId));
+      setPinnedDockIds((prev) => {
+        const next = prev.filter((id) => id !== appId);
+        return next.length > 0 ? next : [...DEFAULT_PINNED_DOCK_IDS];
+      });
       const winId = `win-${appId}`;
       setWindows((prev) => prev.filter((w) => w.windowId !== winId));
       setActiveWindowId((cur) => (cur === winId ? null : cur));
@@ -1093,10 +1369,11 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
 
   const exportBackupJson = useCallback(() => {
     const snapshot: OSBackupPayload = {
-      version: 2,
+      version: 3,
       theme,
       ecoMode,
       uiSfxEnabled,
+      pinnedDockIds,
       windows,
       activeWindowId,
       activeIframeWindowId,
@@ -1104,18 +1381,21 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       customApps,
       notes,
       arcade: arcadeStats,
+      focus: focusData,
     };
     return JSON.stringify(snapshot, null, 2);
   }, [
     theme,
     ecoMode,
     uiSfxEnabled,
+    pinnedDockIds,
     windows,
     activeWindowId,
     activeIframeWindowId,
     customApps,
     notes,
     arcadeStats,
+    focusData,
   ]);
 
   const importBackupJson = useCallback(
@@ -1140,6 +1420,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         const nextUiSfx: boolean = parsed.uiSfxEnabled ?? uiSfxEnabled;
         const nextArcade: ArcadeStats =
           parsed.arcade !== undefined ? sanitizeArcadeStats(parsed.arcade) : arcadeStats;
+        const nextFocus: FocusData =
+          parsed.focus !== undefined ? sanitizeFocusData(parsed.focus) : focusData;
         const nextCustomApps = Array.isArray(parsed.customApps)
           ? parsed.customApps
               .map((item) => sanitizeCustomApp(item))
@@ -1150,6 +1432,9 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
               .map((item) => sanitizeNote(item))
               .filter((item): item is NoteItem => item !== null)
           : notes;
+        const nextPinnedDockIds = Array.isArray(parsed.pinnedDockIds)
+          ? sanitizePinnedDockIds(parsed.pinnedDockIds, nextCustomApps)
+          : pinnedDockIds;
 
         const rawWindows = Array.isArray(parsed.windows) ? parsed.windows : [];
         const seen = new Set<string>();
@@ -1176,8 +1461,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         setUiSfxModuleEnabled(nextUiSfx);
         setUiSfxEnabledState(nextUiSfx);
         setArcadeStats(nextArcade);
+        setFocusData(nextFocus);
         setCustomApps(nextCustomApps);
         setNotes(nextNotes);
+        setPinnedDockIds(nextPinnedDockIds);
         setWindows(capped);
         setActiveWindowId(nextActive);
         setActiveIframeWindowId(
@@ -1189,7 +1476,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         showGuardrailNotice('กู้คืนข้อมูล SxnOS เรียบร้อยแล้ว');
         return {
           ok: true,
-          message: `กู้คืนสำเร็จ: เว็บแอป ${nextCustomApps.length} รายการ, โน้ต ${nextNotes.length} รายการ, สถิติอาร์เคด ${nextArcade.highScore}`,
+          message: `กู้คืนสำเร็จ: เว็บแอป ${nextCustomApps.length} รายการ, โน้ต ${nextNotes.length} รายการ, งานโฟกัส ${nextFocus.todos.length} รายการ, Dock ${nextPinnedDockIds.length} แอป, สถิติอาร์เคด ${nextArcade.highScore}`,
         };
       } catch (err) {
         return {
@@ -1199,7 +1486,18 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         };
       }
     },
-    [theme, ecoMode, uiSfxEnabled, arcadeStats, customApps, notes, viewport, showGuardrailNotice]
+    [
+      theme,
+      ecoMode,
+      uiSfxEnabled,
+      arcadeStats,
+      focusData,
+      customApps,
+      notes,
+      pinnedDockIds,
+      viewport,
+      showGuardrailNotice,
+    ]
   );
 
   const hasMaximizedWindow = useMemo(
@@ -1229,6 +1527,9 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       ecoMode,
       uiSfxEnabled,
       arcadeStats,
+      focusData,
+      customWallpaper,
+      pinnedDockIds,
       windows,
       customApps,
       notes,
@@ -1254,6 +1555,15 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       toggleUiSfx,
       recordArcadeRun,
       selectArcadeSkin,
+      addFocusTodo,
+      toggleFocusTodo,
+      deleteFocusTodo,
+      clearCompletedFocusTodos,
+      incrementFocusSessions,
+      setCustomWallpaper,
+      clearCustomWallpaper,
+      toggleDockPin,
+      resetPinnedDock,
       openApp,
       handleDockClick,
       focusWindow,
@@ -1283,6 +1593,9 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       ecoMode,
       uiSfxEnabled,
       arcadeStats,
+      focusData,
+      customWallpaper,
+      pinnedDockIds,
       windows,
       customApps,
       notes,
@@ -1308,6 +1621,15 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       toggleUiSfx,
       recordArcadeRun,
       selectArcadeSkin,
+      addFocusTodo,
+      toggleFocusTodo,
+      deleteFocusTodo,
+      clearCompletedFocusTodos,
+      incrementFocusSessions,
+      setCustomWallpaper,
+      clearCustomWallpaper,
+      toggleDockPin,
+      resetPinnedDock,
       openApp,
       handleDockClick,
       focusWindow,

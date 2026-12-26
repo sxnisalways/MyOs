@@ -1,3 +1,5 @@
+import { MAX_PINNED_DOCK_APPS } from '../constants/osConstants';
+
 export type AppKind = 'native' | 'iframe' | 'external';
 export type AppCategory = 'game' | 'world' | 'tool';
 export type AppFilterCategory = 'all' | AppCategory;
@@ -15,6 +17,8 @@ export type AppIconName =
   | 'compass'
   | 'gamepad'
   | 'rocket'
+  | 'timer'
+  | 'pen-tool'
   | 'sparkles';
 
 export interface AppSize {
@@ -126,6 +130,32 @@ export const APPS_REGISTRY: readonly AppDefinition[] = [
     showInHub: true,
   },
   {
+    id: 'focus',
+    title: 'โฟกัส',
+    shortTitle: 'โฟกัส',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'timer',
+    accentGradient: 'linear-gradient(145deg, #fbbf24 0%, #f97316 48%, #e11d48 100%)',
+    glowColor: 'rgba(251, 146, 60, 0.52)',
+    defaultSize: { width: 680, height: 500 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
+    id: 'sketch',
+    title: 'ไวท์บอร์ด',
+    shortTitle: 'ไวท์บอร์ด',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'pen-tool',
+    accentGradient: 'linear-gradient(145deg, #8b5cf6 0%, #6366f1 52%, #a855f7 100%)',
+    glowColor: 'rgba(139, 92, 246, 0.52)',
+    defaultSize: { width: 700, height: 510 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
     id: 'holo-earth',
     title: 'ลูกโลกโฮโลแกรม',
     shortTitle: 'ลูกโลก',
@@ -174,7 +204,7 @@ export const APPS_REGISTRY: readonly AppDefinition[] = [
     accentGradient: 'linear-gradient(145deg, #1e293b 0%, #0f172a 55%, #0d9488 100%)',
     glowColor: 'rgba(45, 212, 191, 0.42)',
     defaultSize: { width: 600, height: 400 },
-    pinnedToDock: true,
+    pinnedToDock: false,
     showInHub: true,
   },
   {
@@ -263,8 +293,34 @@ export function resolveAppById(
   return getAppById(id) ?? customApps.find((app) => app.id === id);
 }
 
-export function getPinnedDockApps(): AppDefinition[] {
-  return APPS_REGISTRY.filter((app) => app.pinnedToDock);
+export const DEFAULT_PINNED_DOCK_IDS: readonly string[] = [
+  'project-hub',
+  'arcade',
+  'focus',
+  'sketch',
+  'holo-earth',
+  'music-studio',
+  'notes',
+  'settings',
+];
+
+export function getPinnedDockApps(
+  pinnedIds?: readonly string[],
+  customApps: readonly AppDefinition[] = []
+): AppDefinition[] {
+  const source = pinnedIds ?? DEFAULT_PINNED_DOCK_IDS;
+  const seen = new Set<string>();
+  const resolved: AppDefinition[] = [];
+  for (const id of source) {
+    if (seen.has(id)) continue;
+    const app = resolveAppById(id, customApps);
+    if (app) {
+      seen.add(id);
+      resolved.push(app);
+      if (resolved.length >= MAX_PINNED_DOCK_APPS) break;
+    }
+  }
+  return resolved;
 }
 
 export function getHubApps(customApps: readonly AppDefinition[] = []): AppDefinition[] {

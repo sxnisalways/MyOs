@@ -244,7 +244,7 @@ export function SpatialDesktopStage() {
             </div>
             <div className="rounded-xl bg-slate-950/45 border border-white/12 p-2.5 font-mono text-[10px] leading-relaxed text-emerald-200/95 space-y-0.5">
               <div className="text-cyan-200">sxn@os ~ % neofetch</div>
-              <div>SxnOS v1.2 · Luminous</div>
+              <div>SxnOS v2.0 · Luminous</div>
               <div className="truncate text-emerald-300/90">
                 {latestNote ? `โน้ต: ${latestNote.title}` : 'พร้อมรับคำสั่ง...'}
               </div>

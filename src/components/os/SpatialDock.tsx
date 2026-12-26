@@ -1,10 +1,11 @@
+import { MAX_PINNED_DOCK_APPS } from '../../constants/osConstants';
 import { getPinnedDockApps } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
 import { SquircleIcon } from './AppIcon';
 
 export function SpatialDock() {
-  const { windows, activeWindowId, handleDockClick } = useOSStore();
-  const dockApps = getPinnedDockApps();
+  const { windows, activeWindowId, handleDockClick, pinnedDockIds, customApps } = useOSStore();
+  const dockApps = getPinnedDockApps(pinnedDockIds, customApps).slice(0, MAX_PINNED_DOCK_APPS);
 
   return (
     <nav
@@ -14,7 +15,7 @@ export function SpatialDock() {
         bottom: 'calc(12px + var(--sxn-safe-bottom))',
       }}
     >
-      <div className="sxn-glass-strong flex items-center gap-2.5 sm:gap-3 px-3.5 py-2 rounded-[28px]">
+      <div className="sxn-glass-strong flex items-center gap-2 sm:gap-2.5 px-3 py-2 rounded-[28px] max-w-[calc(100vw-24px)]">
         {dockApps.map((app) => {
           const win = windows.find((w) => w.appId === app.id);
           const isOpen = Boolean(win);
