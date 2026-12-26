@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, Check, Download, Leaf, RotateCcw, Upload } from 'lucide-react';
+import { Activity, Check, Download, Leaf, RotateCcw, Upload, Volume2, VolumeX } from 'lucide-react';
 import { THEME_IDS, THEMES } from '../constants/osConstants';
 import { useOSStore } from '../store/useOSStore';
 
@@ -9,6 +9,8 @@ export function SettingsApp() {
     setTheme,
     ecoMode,
     toggleEcoMode,
+    uiSfxEnabled,
+    toggleUiSfx,
     resetLayout,
     openApp,
     exportBackupJson,
@@ -21,7 +23,10 @@ export function SettingsApp() {
   const handleExport = () => {
     const json = exportBackupJson();
     setBackupText(json);
-    setFeedback({ ok: true, message: 'ส่งออกข้อมูลการตั้งค่า เว็บแอป และโน้ตเป็น JSON เรียบร้อยแล้ว' });
+    setFeedback({
+      ok: true,
+      message: 'ส่งออกข้อมูลธีม โหมดประหยัด เสียง UI เว็บแอป โน้ต และสถิติเกมอาร์เคดเป็น JSON เรียบร้อยแล้ว',
+    });
   };
 
   const handleImport = () => {
@@ -81,7 +86,7 @@ export function SettingsApp() {
         </div>
       </section>
 
-      {/* Eco Mode, Reset & System Monitor shortcut */}
+      {/* Eco Mode, UI SFX, Reset & System Monitor shortcut */}
       <section className="sxn-glass-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -112,6 +117,46 @@ export function SettingsApp() {
             <span
               className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
                 ecoMode ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="h-px bg-white/12" />
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-cyan-400/20 border border-cyan-200/35 flex items-center justify-center text-cyan-100 shrink-0 mt-0.5">
+              {uiSfxEnabled ? (
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-4 h-4" aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-medium text-white">เสียง UI</h3>
+              <p className="text-xs text-slate-200/70">
+                เสียงสัมผัสเบาๆ สไตล์ VisionOS และเสียงเกมนีออนอาร์เคด
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={uiSfxEnabled}
+            data-testid="settings-sfx-toggle"
+            aria-label="สลับเสียง UI"
+            onClick={toggleUiSfx}
+            className={`relative shrink-0 w-12 h-7 rounded-full border transition-colors ${
+              uiSfxEnabled
+                ? 'bg-cyan-400/85 border-cyan-200/70'
+                : 'bg-white/15 border-white/25'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                uiSfxEnabled ? 'translate-x-6' : 'translate-x-1'
               }`}
             />
           </button>
@@ -153,7 +198,7 @@ export function SettingsApp() {
           <div>
             <h3 className="text-sm font-semibold text-white">สำรอง / กู้คืนข้อมูล</h3>
             <p className="text-xs text-slate-200/70">
-              รวมธีม โหมดประหยัด เว็บแอปที่เพิ่ม และโน้ตทั้งหมด
+              รวมธีม โหมดประหยัด เสียง UI เว็บแอป โน้ต และสถิติเกมอาร์เคด
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">

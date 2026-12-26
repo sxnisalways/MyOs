@@ -18,6 +18,7 @@ import {
   formatTrackTime,
   useAudioEngine,
 } from '../../utils/audioEngine';
+import { playTap } from '../../utils/uiSoundFx';
 import { SquircleIcon } from './AppIcon';
 import { HoloEarthCanvas } from './HoloEarthCanvas';
 import { WaveformBars } from './WaveformBars';
@@ -174,7 +175,10 @@ export function SpatialDesktopStage() {
                   role="tab"
                   aria-selected={active}
                   data-testid={`stage-filter-${cat}`}
-                  onClick={() => setFilter(cat)}
+                  onClick={() => {
+                    playTap();
+                    setFilter(cat);
+                  }}
                   className={`sxn-pressable px-3 py-1 rounded-full text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white/24 text-white border border-white/32 shadow-sm'
@@ -240,7 +244,7 @@ export function SpatialDesktopStage() {
             </div>
             <div className="rounded-xl bg-slate-950/45 border border-white/12 p-2.5 font-mono text-[10px] leading-relaxed text-emerald-200/95 space-y-0.5">
               <div className="text-cyan-200">sxn@os ~ % neofetch</div>
-              <div>SxnOS v1.1 · Luminous</div>
+              <div>SxnOS v1.2 · Luminous</div>
               <div className="truncate text-emerald-300/90">
                 {latestNote ? `โน้ต: ${latestNote.title}` : 'พร้อมรับคำสั่ง...'}
               </div>

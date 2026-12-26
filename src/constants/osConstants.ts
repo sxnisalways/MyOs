@@ -17,7 +17,91 @@ export const STORAGE_KEYS = {
   STATE: 'sxnos.state.v1',
   CUSTOM_APPS: 'sxnos.customApps.v1',
   NOTES: 'sxnos.notes.v1',
+  ARCADE: 'sxnos.arcade.v1',
 } as const;
+
+export const ARCADE_SKIN_IDS = [
+  'aurora-cyan',
+  'neon-violet',
+  'solar-gold',
+  'cosmic-emerald',
+] as const;
+export type ArcadeSkinId = (typeof ARCADE_SKIN_IDS)[number];
+
+export interface ArcadeSkinDefinition {
+  id: ArcadeSkinId;
+  name: string;
+  unlockScore: number;
+  primary: string;
+  secondary: string;
+  glow: string;
+  trail: string;
+  swatch: string;
+}
+
+export const ARCADE_SKINS: readonly ArcadeSkinDefinition[] = [
+  {
+    id: 'aurora-cyan',
+    name: 'ออร่าไซแอน',
+    unlockScore: 0,
+    primary: '#22d3ee',
+    secondary: '#e0f2fe',
+    glow: 'rgba(34, 211, 238, 0.55)',
+    trail: '#38bdf8',
+    swatch: 'linear-gradient(135deg, #22d3ee 0%, #3b82f6 100%)',
+  },
+  {
+    id: 'neon-violet',
+    name: 'นีออนม่วง',
+    unlockScore: 500,
+    primary: '#d946ef',
+    secondary: '#fae8ff',
+    glow: 'rgba(217, 70, 239, 0.55)',
+    trail: '#a855f7',
+    swatch: 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)',
+  },
+  {
+    id: 'solar-gold',
+    name: 'สุริยะทอง',
+    unlockScore: 1500,
+    primary: '#fbbf24',
+    secondary: '#fef3c7',
+    glow: 'rgba(251, 191, 36, 0.58)',
+    trail: '#f97316',
+    swatch: 'linear-gradient(135deg, #fde047 0%, #f97316 100%)',
+  },
+  {
+    id: 'cosmic-emerald',
+    name: 'มรกตอวกาศ',
+    unlockScore: 3000,
+    primary: '#34d399',
+    secondary: '#d1fae5',
+    glow: 'rgba(52, 211, 153, 0.55)',
+    trail: '#06b6d4',
+    swatch: 'linear-gradient(135deg, #34d399 0%, #06b6d4 100%)',
+  },
+] as const;
+
+export interface ArcadeStats {
+  highScore: number;
+  bestCombo: number;
+  totalRuns: number;
+  selectedSkin: ArcadeSkinId;
+}
+
+export const DEFAULT_ARCADE_STATS: ArcadeStats = {
+  highScore: 0,
+  bestCombo: 0,
+  totalRuns: 0,
+  selectedSkin: 'aurora-cyan',
+};
+
+export function isValidArcadeSkinId(value: unknown): value is ArcadeSkinId {
+  return (
+    typeof value === 'string' &&
+    (ARCADE_SKIN_IDS as readonly string[]).includes(value)
+  );
+}
 
 export const THEME_IDS = ['midnight-aurora', 'cyber-neon', 'deep-ocean'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];

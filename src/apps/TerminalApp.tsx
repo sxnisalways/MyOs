@@ -10,8 +10,8 @@ interface LogEntry {
 }
 
 const WELCOME_LINES: LogEntry[] = [
-  { id: 1, kind: 'out', text: 'SxnOS v1.1 — เทอร์มินัลเชิงพื้นที่พร้อมใช้งาน' },
-  { id: 2, kind: 'out', text: 'พิมพ์ help เพื่อดูคำสั่งทั้งหมด (เช่น open notes, projects, neofetch)' },
+  { id: 1, kind: 'out', text: 'SxnOS v1.2 — เทอร์มินัลเชิงพื้นที่พร้อมใช้งาน' },
+  { id: 2, kind: 'out', text: 'พิมพ์ help เพื่อดูคำสั่งทั้งหมด (เช่น open arcade, open notes, neofetch)' },
 ];
 
 export function TerminalApp() {
@@ -20,6 +20,8 @@ export function TerminalApp() {
     setTheme,
     ecoMode,
     toggleEcoMode,
+    uiSfxEnabled,
+    toggleUiSfx,
     openApp,
     customApps,
     notes,
@@ -72,9 +74,10 @@ export function TerminalApp() {
             'คำสั่งที่รองรับ:',
             '  help                 แสดงคำสั่งทั้งหมด',
             '  projects             แสดงรายชื่อแอปและโปรเจกต์ทั้งหมด',
-            '  open <id>            เปิดแอป (เช่น open notes, open guesssong)',
+            '  open <id>            เปิดแอป (เช่น open arcade, open notes, open guesssong)',
             '  theme <id>           เปลี่ยนธีม (midnight-aurora | cyber-neon | deep-ocean)',
             '  eco                  สลับโหมดประหยัดพลังงาน',
+            '  sfx                  เปิด/ปิด เสียง UI',
             '  neofetch             แสดงข้อมูลสรุป SxnOS',
             '  date                 แสดงวันและเวลาปัจจุบัน',
             '  clear                ล้างหน้าจอเทอร์มินัล',
@@ -94,7 +97,7 @@ export function TerminalApp() {
 
       case 'open': {
         if (!arg) {
-          out.push({ kind: 'err', text: 'ระบุชื่อแอปด้วย เช่น: open notes หรือ open holo-earth' });
+          out.push({ kind: 'err', text: 'ระบุชื่อแอปด้วย เช่น: open arcade หรือ open notes' });
           break;
         }
         const target = arg.toLowerCase();
@@ -147,13 +150,24 @@ export function TerminalApp() {
         break;
       }
 
+      case 'sfx': {
+        const nextSfx = !uiSfxEnabled;
+        toggleUiSfx();
+        out.push({
+          kind: 'out',
+          text: `เสียง UI: ${nextSfx ? 'เปิดแล้ว' : 'ปิดแล้ว'}`,
+        });
+        break;
+      }
+
       case 'neofetch':
         out.push({
           kind: 'out',
           text: [
-            '   ✦ SxnOS v1.1 (Luminous Glass)',
+            '   ✦ SxnOS v1.2 (Luminous Glass + Arcade)',
             `   ธีม:        ${THEMES[theme].name} (${theme})`,
             `   โหมดประหยัด: ${ecoMode ? 'ON' : 'OFF'}`,
+            `   เสียง UI:    ${uiSfxEnabled ? 'ON' : 'OFF'}`,
             `   หน้าจอ:      ${viewport.width} × ${viewport.height}`,
             `   หน้าต่าง:     ${visibleWindowCount} เปิดอยู่`,
             `   โน้ต:        ${notes.length} รายการ`,

@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  ARCADE_SKINS,
+  DEFAULT_ARCADE_STATS,
   DOCK_CLEARANCE_PX,
   MAX_CONCURRENT_WINDOWS,
   MIN_WINDOW_HEIGHT_PX,
@@ -18,7 +20,10 @@ import {
   STORAGE_KEYS,
   WINDOW_MIN_Y_PX,
   getWindowMinY,
+  isValidArcadeSkinId,
   isValidThemeId,
+  type ArcadeSkinId,
+  type ArcadeStats,
   type ThemeId,
 } from '../constants/osConstants';
 import {
@@ -29,6 +34,13 @@ import {
   type AppDefinition,
   type CustomWebAppInput,
 } from '../registry/appsRegistry';
+import {
+  playTap,
+  playToggle,
+  playWindowClose,
+  playWindowOpen,
+  setUiSfxEnabled as setUiSfxModuleEnabled,
+} from '../utils/uiSoundFx';
 
 export interface WindowState {
   windowId: string;
@@ -79,6 +91,7 @@ interface PersistedOSState {
   version: 2;
   theme: ThemeId;
   ecoMode: boolean;
+  uiSfxEnabled: boolean;
   windows: WindowState[];
   activeWindowId: string | null;
   activeIframeWindowId: string | null;
@@ -88,6 +101,7 @@ interface PersistedOSState {
 interface OSBackupPayload extends PersistedOSState {
   customApps: AppDefinition[];
   notes: NoteItem[];
+  arcade: ArcadeStats;
 }
 
 export interface OSBackupResult {
@@ -98,6 +112,8 @@ export interface OSBackupResult {
 interface OSStoreValue {
   theme: ThemeId;
   ecoMode: boolean;
+  uiSfxEnabled: boolean;
+  arcadeStats: ArcadeStats;
   windows: WindowState[];
   customApps: AppDefinition[];
   notes: NoteItem[];
@@ -119,6 +135,10 @@ interface OSStoreValue {
   setTheme: (theme: ThemeId) => void;
   setEcoMode: (value: boolean) => void;
   toggleEcoMode: () => void;
+  setUiSfxEnabled: (value: boolean) => void;
+  toggleUiSfx: () => void;
+  recordArcadeRun: (score: number, maxCombo: number) => void;
+  selectArcadeSkin: (skinId: ArcadeSkinId) => void;
   openApp: (appId: string) => void;
   handleDockClick: (appId: string) => void;
   focusWindow: (windowId: string) => void;
@@ -409,6 +429,44 @@ function enforceWindowCap(
   };
 }
 
+function sanitizeArcadeStats(candidate: unknown): ArcadeStats {
+  if (!candidate || typeof candidate !== 'object') return DEFAULT_ARCADE_STATS;
+  const raw = candidate as Partial<ArcadeStats>;
+  const highScore =
+    typeof raw.highScore === 'number' && Number.isFinite(raw.highScore) && raw.highScore >= 0
+      ? Math.floor(raw.highScore)
+      : 0;
+  const bestCombo =
+    typeof raw.bestCombo === 'number' && Number.isFinite(raw.bestCombo) && raw.bestCombo >= 0
+      ? Math.floor(raw.bestCombo)
+      : 0;
+  const totalRuns =
+    typeof raw.totalRuns === 'number' && Number.isFinite(raw.totalRuns) && raw.totalRuns >= 0
+      ? Math.floor(raw.totalRuns)
+      : 0;
+
+  let selectedSkin: ArcadeSkinId = isValidArcadeSkinId(raw.selectedSkin)
+    ? raw.selectedSkin
+    : 'aurora-cyan';
+  const skinDef = ARCADE_SKINS.find((s) => s.id === selectedSkin);
+  if (!skinDef || highScore < skinDef.unlockScore) {
+    selectedSkin = 'aurora-cyan';
+  }
+
+  return { highScore, bestCombo, totalRuns, selectedSkin };
+}
+
+function loadArcadeStats(): ArcadeStats {
+  if (typeof window === 'undefined') return DEFAULT_ARCADE_STATS;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.ARCADE);
+    if (!raw) return DEFAULT_ARCADE_STATS;
+    return sanitizeArcadeStats(JSON.parse(raw));
+  } catch {
+    return DEFAULT_ARCADE_STATS;
+  }
+}
+
 function loadInitialState(
   viewport: ViewportState,
   customApps: readonly AppDefinition[]
@@ -418,6 +476,7 @@ function loadInitialState(
     version: 2,
     theme: 'midnight-aurora',
     ecoMode: false,
+    uiSfxEnabled: true,
     windows: [],
     activeWindowId: null,
     activeIframeWindowId: null,
@@ -434,6 +493,7 @@ function loadInitialState(
 
     const theme: ThemeId = isValidThemeId(parsed.theme) ? parsed.theme : 'midnight-aurora';
     const ecoMode = typeof parsed.ecoMode === 'boolean' ? parsed.ecoMode : false;
+    const uiSfxEnabled = typeof parsed.uiSfxEnabled === 'boolean' ? parsed.uiSfxEnabled : true;
 
     // Migrate old v1 persisted states cleanly so the old Welcome window doesn't reappear on upgrade
     if (parsed.version !== 2) {
@@ -441,6 +501,7 @@ function loadInitialState(
         ...fallback,
         theme,
         ecoMode,
+        uiSfxEnabled,
       };
     }
 
@@ -474,6 +535,7 @@ function loadInitialState(
       version: 2,
       theme,
       ecoMode,
+      uiSfxEnabled,
       windows: capped,
       activeWindowId,
       activeIframeWindowId,
@@ -488,12 +550,14 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const [viewport, setViewport] = useState<ViewportState>(() => getInitialViewport());
   const [customApps, setCustomApps] = useState<AppDefinition[]>(() => loadCustomApps());
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
+  const [arcadeStats, setArcadeStats] = useState<ArcadeStats>(() => loadArcadeStats());
   const [initialState] = useState<PersistedOSState>(() =>
     loadInitialState(getInitialViewport(), loadCustomApps())
   );
 
   const [theme, setThemeState] = useState<ThemeId>(initialState.theme);
   const [ecoMode, setEcoModeState] = useState<boolean>(initialState.ecoMode);
+  const [uiSfxEnabled, setUiSfxEnabledState] = useState<boolean>(initialState.uiSfxEnabled);
   const [windows, setWindows] = useState<WindowState[]>(initialState.windows);
   const [activeWindowId, setActiveWindowId] = useState<string | null>(initialState.activeWindowId);
   const [activeIframeWindowId, setActiveIframeWindowId] = useState<string | null>(
@@ -546,6 +610,11 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     root.dataset.ecoMode = ecoMode ? 'true' : 'false';
   }, [theme, ecoMode]);
 
+  // Sync UI SFX module flag
+  useEffect(() => {
+    setUiSfxModuleEnabled(uiSfxEnabled);
+  }, [uiSfxEnabled]);
+
   // Persist OS state
   useEffect(() => {
     try {
@@ -553,6 +622,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         version: 2,
         theme,
         ecoMode,
+        uiSfxEnabled,
         windows,
         activeWindowId,
         activeIframeWindowId,
@@ -562,7 +632,16 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore quota / privacy mode storage errors
     }
-  }, [theme, ecoMode, windows, activeWindowId, activeIframeWindowId, hasVisited]);
+  }, [theme, ecoMode, uiSfxEnabled, windows, activeWindowId, activeIframeWindowId, hasVisited]);
+
+  // Persist arcade stats
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.ARCADE, JSON.stringify(arcadeStats));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [arcadeStats]);
 
   // Persist custom web apps
   useEffect(() => {
@@ -673,14 +752,55 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback((nextTheme: ThemeId) => {
     setThemeState(nextTheme);
+    playToggle();
   }, []);
 
   const setEcoMode = useCallback((value: boolean) => {
     setEcoModeState(value);
+    playToggle();
   }, []);
 
   const toggleEcoMode = useCallback(() => {
     setEcoModeState((prev) => !prev);
+    playToggle();
+  }, []);
+
+  const setUiSfxEnabled = useCallback((value: boolean) => {
+    setUiSfxModuleEnabled(value);
+    setUiSfxEnabledState(value);
+    if (value) {
+      playToggle();
+    }
+  }, []);
+
+  const toggleUiSfx = useCallback(() => {
+    setUiSfxEnabledState((prev) => {
+      const next = !prev;
+      setUiSfxModuleEnabled(next);
+      if (next) {
+        playToggle();
+      }
+      return next;
+    });
+  }, []);
+
+  const recordArcadeRun = useCallback((score: number, maxCombo: number) => {
+    const safeScore = Number.isFinite(score) && score > 0 ? Math.floor(score) : 0;
+    const safeCombo = Number.isFinite(maxCombo) && maxCombo > 0 ? Math.floor(maxCombo) : 0;
+    setArcadeStats((prev) => ({
+      ...prev,
+      highScore: Math.max(prev.highScore, safeScore),
+      bestCombo: Math.max(prev.bestCombo, safeCombo),
+      totalRuns: prev.totalRuns + 1,
+    }));
+  }, []);
+
+  const selectArcadeSkin = useCallback((skinId: ArcadeSkinId) => {
+    setArcadeStats((prev) => {
+      const skinDef = ARCADE_SKINS.find((s) => s.id === skinId);
+      if (!skinDef || prev.highScore < skinDef.unlockScore) return prev;
+      return { ...prev, selectedSkin: skinId };
+    });
   }, []);
 
   const openApp = useCallback(
@@ -689,11 +809,13 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       if (!app) return;
 
       if (app.kind === 'external' && app.url) {
+        playWindowOpen();
         window.open(app.url, '_blank', 'noopener,noreferrer');
         return;
       }
 
       if (isMobile) {
+        playWindowOpen();
         setActiveMobileAppId(app.id);
         if (app.kind === 'iframe') {
           setActiveIframeWindowId(`win-${app.id}`);
@@ -703,6 +825,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
 
       const now = Date.now();
       const targetWindowId = `win-${app.id}`;
+      playWindowOpen();
 
       setWindows((prev) => {
         const nextZ = getNextZIndex(prev);
@@ -737,19 +860,28 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     [customApps, isMobile, viewport, showGuardrailNotice]
   );
 
-  const focusWindow = useCallback((windowId: string) => {
-    const now = Date.now();
-    setWindows((prev) => {
-      if (!prev.some((w) => w.windowId === windowId)) return prev;
-      const nextZ = getNextZIndex(prev);
-      return prev.map((w) =>
-        w.windowId === windowId ? { ...w, isMinimized: false, zIndex: nextZ, lastFocusedAt: now } : w
-      );
-    });
-    setActiveWindowId(windowId);
-  }, []);
+  const focusWindow = useCallback(
+    (windowId: string) => {
+      const now = Date.now();
+      if (activeWindowId !== windowId) {
+        playTap();
+      }
+      setWindows((prev) => {
+        if (!prev.some((w) => w.windowId === windowId)) return prev;
+        const nextZ = getNextZIndex(prev);
+        return prev.map((w) =>
+          w.windowId === windowId
+            ? { ...w, isMinimized: false, zIndex: nextZ, lastFocusedAt: now }
+            : w
+        );
+      });
+      setActiveWindowId(windowId);
+    },
+    [activeWindowId]
+  );
 
   const minimizeWindow = useCallback((windowId: string) => {
+    playWindowClose();
     setWindows((prev) => {
       const updated = prev.map((w) =>
         w.windowId === windowId ? { ...w, isMinimized: true, isMaximized: false } : w
@@ -790,6 +922,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const toggleMaximizeWindow = useCallback(
     (windowId: string) => {
       const now = Date.now();
+      playTap();
       setWindows((prev) => {
         const nextZ = getNextZIndex(prev);
         return prev.map((w) => {
@@ -826,6 +959,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const closeWindow = useCallback((windowId: string) => {
+    playWindowClose();
     setWindows((prev) => {
       const remaining = prev.filter((w) => w.windowId !== windowId);
       setActiveWindowId((currentActive) => {
@@ -851,18 +985,22 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const resumeIframeWindow = useCallback((windowId: string) => {
+    playTap();
     setActiveIframeWindowId(windowId);
   }, []);
 
   const closeMobileAppSheet = useCallback(() => {
+    playWindowClose();
     setActiveMobileAppId(null);
   }, []);
 
   const toggleSpotlight = useCallback(() => {
+    playToggle();
     setSpotlightOpen((prev) => !prev);
   }, []);
 
   const resetLayout = useCallback(() => {
+    playWindowClose();
     setWindows([]);
     setActiveWindowId(null);
     setActiveIframeWindowId(null);
@@ -958,15 +1096,27 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       version: 2,
       theme,
       ecoMode,
+      uiSfxEnabled,
       windows,
       activeWindowId,
       activeIframeWindowId,
       hasVisited: true,
       customApps,
       notes,
+      arcade: arcadeStats,
     };
     return JSON.stringify(snapshot, null, 2);
-  }, [theme, ecoMode, windows, activeWindowId, activeIframeWindowId, customApps, notes]);
+  }, [
+    theme,
+    ecoMode,
+    uiSfxEnabled,
+    windows,
+    activeWindowId,
+    activeIframeWindowId,
+    customApps,
+    notes,
+    arcadeStats,
+  ]);
 
   const importBackupJson = useCallback(
     (raw: string): OSBackupResult => {
@@ -981,9 +1131,15 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         if (parsed.ecoMode !== undefined && typeof parsed.ecoMode !== 'boolean') {
           return { ok: false, message: 'ค่า ecoMode ไม่ถูกต้อง' };
         }
+        if (parsed.uiSfxEnabled !== undefined && typeof parsed.uiSfxEnabled !== 'boolean') {
+          return { ok: false, message: 'ค่า uiSfxEnabled ไม่ถูกต้อง' };
+        }
 
         const nextTheme: ThemeId = parsed.theme ?? theme;
         const nextEco: boolean = parsed.ecoMode ?? ecoMode;
+        const nextUiSfx: boolean = parsed.uiSfxEnabled ?? uiSfxEnabled;
+        const nextArcade: ArcadeStats =
+          parsed.arcade !== undefined ? sanitizeArcadeStats(parsed.arcade) : arcadeStats;
         const nextCustomApps = Array.isArray(parsed.customApps)
           ? parsed.customApps
               .map((item) => sanitizeCustomApp(item))
@@ -1017,6 +1173,9 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
 
         setThemeState(nextTheme);
         setEcoModeState(nextEco);
+        setUiSfxModuleEnabled(nextUiSfx);
+        setUiSfxEnabledState(nextUiSfx);
+        setArcadeStats(nextArcade);
         setCustomApps(nextCustomApps);
         setNotes(nextNotes);
         setWindows(capped);
@@ -1030,7 +1189,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         showGuardrailNotice('กู้คืนข้อมูล SxnOS เรียบร้อยแล้ว');
         return {
           ok: true,
-          message: `กู้คืนสำเร็จ: เว็บแอป ${nextCustomApps.length} รายการ, โน้ต ${nextNotes.length} รายการ`,
+          message: `กู้คืนสำเร็จ: เว็บแอป ${nextCustomApps.length} รายการ, โน้ต ${nextNotes.length} รายการ, สถิติอาร์เคด ${nextArcade.highScore}`,
         };
       } catch (err) {
         return {
@@ -1040,7 +1199,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         };
       }
     },
-    [theme, ecoMode, customApps, notes, viewport, showGuardrailNotice]
+    [theme, ecoMode, uiSfxEnabled, arcadeStats, customApps, notes, viewport, showGuardrailNotice]
   );
 
   const hasMaximizedWindow = useMemo(
@@ -1068,6 +1227,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     () => ({
       theme,
       ecoMode,
+      uiSfxEnabled,
+      arcadeStats,
       windows,
       customApps,
       notes,
@@ -1089,6 +1250,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       setTheme,
       setEcoMode,
       toggleEcoMode,
+      setUiSfxEnabled,
+      toggleUiSfx,
+      recordArcadeRun,
+      selectArcadeSkin,
       openApp,
       handleDockClick,
       focusWindow,
@@ -1116,6 +1281,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     [
       theme,
       ecoMode,
+      uiSfxEnabled,
+      arcadeStats,
       windows,
       customApps,
       notes,
@@ -1137,6 +1304,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       setTheme,
       setEcoMode,
       toggleEcoMode,
+      setUiSfxEnabled,
+      toggleUiSfx,
+      recordArcadeRun,
+      selectArcadeSkin,
       openApp,
       handleDockClick,
       focusWindow,

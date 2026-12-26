@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Leaf, RotateCcw, Search } from 'lucide-react';
+import { Leaf, RotateCcw, Search, Volume2, VolumeX } from 'lucide-react';
 import { useOSStore } from '../../store/useOSStore';
 
 function useThaiLiveClock() {
@@ -29,7 +29,9 @@ export function TopStatusBar() {
     activeWindowId,
     windows,
     ecoMode,
+    uiSfxEnabled,
     toggleEcoMode,
+    toggleUiSfx,
     toggleSpotlight,
     resetLayout,
     lastGuardrailNotice,
@@ -86,7 +88,7 @@ export function TopStatusBar() {
         <span className="font-semibold text-white">{timeText}</span>
       </div>
 
-      {/* Right: Compact Thai icon buttons (ค้นหา / โหมดประหยัด / รีเซ็ตหน้าต่าง) */}
+      {/* Right: Compact Thai icon buttons (ค้นหา / เสียง UI / โหมดประหยัด / รีเซ็ตหน้าต่าง) */}
       <div className="flex items-center justify-end gap-1.5 flex-1">
         <button
           type="button"
@@ -98,6 +100,27 @@ export function TopStatusBar() {
         >
           <Search className="w-3.5 h-3.5" aria-hidden="true" />
           <span className="hidden lg:inline">ค้นหา</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="topbar-sfx-toggle"
+          title={uiSfxEnabled ? 'เสียง UI: เปิด' : 'เสียง UI: ปิด'}
+          aria-pressed={uiSfxEnabled}
+          aria-label="เสียง UI"
+          onClick={toggleUiSfx}
+          className={`sxn-pressable inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium border shrink-0 ${
+            uiSfxEnabled
+              ? 'bg-cyan-400/22 border-cyan-200/45 text-cyan-50'
+              : 'bg-white/8 border-white/18 text-slate-300 hover:bg-white/16'
+          }`}
+        >
+          {uiSfxEnabled ? (
+            <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+          ) : (
+            <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          <span className="hidden lg:inline">เสียง UI</span>
         </button>
 
         <button

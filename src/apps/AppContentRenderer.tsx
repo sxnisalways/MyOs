@@ -1,5 +1,6 @@
 import { IframeAppHost } from '../components/os/IframeAppHost';
 import type { AppDefinition } from '../registry/appsRegistry';
+import { ArcadeGameApp } from './ArcadeGameApp';
 import { HoloEarthApp } from './HoloEarthApp';
 import { MusicStudioApp } from './MusicStudioApp';
 import { NotesApp } from './NotesApp';
@@ -21,6 +22,8 @@ export function AppContentRenderer({ app, windowId }: AppContentRendererProps) {
   switch (app.id) {
     case 'project-hub':
       return <ProjectHubApp />;
+    case 'arcade':
+      return <ArcadeGameApp />;
     case 'holo-earth':
       return <HoloEarthApp />;
     case 'music-studio':

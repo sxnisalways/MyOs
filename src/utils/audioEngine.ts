@@ -128,6 +128,20 @@ class SpatialAudioEngine {
     return this.ctx;
   }
 
+  public getSharedContext(): AudioContext | null {
+    try {
+      const ctx = this.ensureContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {
+          // Ignore resume rejection before user gesture
+        });
+      }
+      return ctx;
+    } catch {
+      return null;
+    }
+  }
+
   private stopActiveSound() {
     this.cleanupNodes.forEach((fn) => {
       try {

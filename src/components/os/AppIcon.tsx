@@ -7,6 +7,7 @@ import {
   Headphones,
   Leaf,
   Music2,
+  Rocket,
   SlidersHorizontal,
   Sparkles,
   StickyNote,
@@ -43,6 +44,8 @@ export function AppIcon({ name, className = 'w-5 h-5' }: AppIconProps) {
       return <Compass className={className} aria-hidden="true" />;
     case 'gamepad':
       return <Gamepad2 className={className} aria-hidden="true" />;
+    case 'rocket':
+      return <Rocket className={className} aria-hidden="true" />;
     case 'sparkles':
       return <Sparkles className={className} aria-hidden="true" />;
   }

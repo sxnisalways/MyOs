@@ -14,6 +14,7 @@ export type AppIconName =
   | 'leaf'
   | 'compass'
   | 'gamepad'
+  | 'rocket'
   | 'sparkles';
 
 export interface AppSize {
@@ -110,6 +111,19 @@ export const APPS_REGISTRY: readonly AppDefinition[] = [
     defaultSize: { width: 700, height: 500 },
     pinnedToDock: true,
     showInHub: false,
+  },
+  {
+    id: 'arcade',
+    title: 'นีออนอาร์เคด',
+    shortTitle: 'นีออนอาร์เคด',
+    kind: 'native',
+    category: 'game',
+    iconName: 'rocket',
+    accentGradient: 'linear-gradient(145deg, #ec4899 0%, #a855f7 48%, #06b6d4 100%)',
+    glowColor: 'rgba(236, 72, 153, 0.55)',
+    defaultSize: { width: 640, height: 590 },
+    pinnedToDock: true,
+    showInHub: true,
   },
   {
     id: 'holo-earth',

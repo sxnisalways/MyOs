@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CornerDownLeft, Leaf, Palette, RotateCcw, Search, X } from 'lucide-react';
+import {
+  CornerDownLeft,
+  Gamepad2,
+  Headphones,
+  Leaf,
+  Palette,
+  RotateCcw,
+  Search,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { THEME_IDS, THEMES } from '../../constants/osConstants';
 import { APPS_REGISTRY, DEFAULT_WEB_APPS } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
+import { audioEngine, useAudioEngine } from '../../utils/audioEngine';
 import { SquircleIcon } from './AppIcon';
 
 interface SpotlightItem {
   id: string;
   label: string;
   subtitle: string;
+  keywords?: string;
   group: 'แอป' | 'คำสั่ง';
   action: () => void;
   icon: JSX.Element;
@@ -21,10 +34,13 @@ export function SpotlightModal() {
     openApp,
     ecoMode,
     toggleEcoMode,
+    uiSfxEnabled,
+    toggleUiSfx,
     setTheme,
     resetLayout,
     customApps,
   } = useOSStore();
+  const audio = useAudioEngine();
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -81,6 +97,7 @@ export function SpotlightModal() {
       id: `app-${app.id}`,
       label: app.title,
       subtitle: app.url ? app.url : app.shortTitle,
+      keywords: `${app.id} ${app.category}`,
       group: 'แอป',
       action: () => openApp(app.id),
       icon: (
@@ -96,9 +113,38 @@ export function SpotlightModal() {
 
     const actionItems: SpotlightItem[] = [
       {
+        id: 'action-play-arcade',
+        label: 'เล่นเกม นีออนอาร์เคด',
+        subtitle: 'เปิดเกมบินหลบอุปสรรค 60 FPS พร้อมคลื่นโนวา',
+        keywords: 'เกม neon arcade game play',
+        group: 'คำสั่ง',
+        action: () => openApp('arcade'),
+        icon: (
+          <span className="w-8 h-8 rounded-[10px] bg-fuchsia-500/24 border border-fuchsia-300/40 flex items-center justify-center text-fuchsia-100 shrink-0">
+            <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+          </span>
+        ),
+      },
+      {
+        id: 'action-music-toggle',
+        label: audio.isPlaying ? 'หยุดเพลงสเปเชียล' : 'เล่นเพลงสเปเชียล',
+        subtitle: `เล่น/หยุด เพลงสเปเชียล — ${audio.track.title}`,
+        keywords: 'เล่น/หยุด เพลงสเปเชียล music play pause audio',
+        group: 'คำสั่ง',
+        action: () => audioEngine.togglePlay(),
+        icon: (
+          <span className="w-8 h-8 rounded-[10px] bg-indigo-400/24 border border-indigo-200/40 flex items-center justify-center text-indigo-100 shrink-0">
+            <Headphones className="w-4 h-4" aria-hidden="true" />
+          </span>
+        ),
+      },
+      {
         id: 'action-eco',
-        label: ecoMode ? 'ปิดโหมดประหยัดพลังงาน' : 'เปิดโหมดประหยัดพลังงาน',
-        subtitle: ecoMode ? 'คืนค่าแสงเหนือและเอฟเฟกต์กระจก' : 'พักพื้นหลังแสงเหนือและลดเบลอเป็น 0px',
+        label: 'สลับโหมดประหยัดพลังงาน',
+        subtitle: ecoMode
+          ? 'สถานะ: เปิด — แตะเพื่อคืนค่าแสงเหนือและกระจก'
+          : 'สถานะ: ปิด — แตะเพื่อพักพื้นหลังและลดเบลอเป็น 0px',
+        keywords: 'เปิด ปิด โหมดประหยัด พลังงาน eco mode',
         group: 'คำสั่ง',
         action: () => toggleEcoMode(),
         icon: (
@@ -107,10 +153,30 @@ export function SpotlightModal() {
           </span>
         ),
       },
+      {
+        id: 'action-sfx',
+        label: 'เปิด/ปิด เสียง UI',
+        subtitle: uiSfxEnabled
+          ? 'เสียง UI: เปิด — แตะเพื่อปิดเสียงสัมผัสและเสียงเกม'
+          : 'เสียง UI: ปิด — แตะเพื่อเปิดเสียงสัมผัสสไตล์ VisionOS',
+        keywords: 'เปิด ปิด เสียง UI sfx mute unmute sound',
+        group: 'คำสั่ง',
+        action: () => toggleUiSfx(),
+        icon: (
+          <span className="w-8 h-8 rounded-[10px] bg-cyan-400/22 border border-cyan-200/40 flex items-center justify-center text-cyan-100 shrink-0">
+            {uiSfxEnabled ? (
+              <Volume2 className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-4 h-4" aria-hidden="true" />
+            )}
+          </span>
+        ),
+      },
       ...THEME_IDS.map((themeId) => ({
         id: `action-theme-${themeId}`,
-        label: `ธีม: ${THEMES[themeId].name}`,
+        label: `เปลี่ยนธีม: ${THEMES[themeId].name}`,
         subtitle: THEMES[themeId].tagline,
+        keywords: `เปลี่ยนธีม theme ${themeId}`,
         group: 'คำสั่ง' as const,
         action: () => setTheme(themeId),
         icon: (
@@ -126,6 +192,7 @@ export function SpotlightModal() {
         id: 'action-reset',
         label: 'รีเซ็ตหน้าต่างทั้งหมด',
         subtitle: 'ปิดหน้าต่างและกลับสู่หน้าหลัก SxnOS',
+        keywords: 'reset layout windows',
         group: 'คำสั่ง',
         action: () => resetLayout(),
         icon: (
@@ -142,9 +209,22 @@ export function SpotlightModal() {
     return all.filter(
       (item) =>
         item.label.toLowerCase().includes(normalized) ||
-        item.subtitle.toLowerCase().includes(normalized)
+        item.subtitle.toLowerCase().includes(normalized) ||
+        (item.keywords ? item.keywords.toLowerCase().includes(normalized) : false)
     );
-  }, [query, ecoMode, openApp, toggleEcoMode, setTheme, resetLayout, customApps]);
+  }, [
+    query,
+    audio.isPlaying,
+    audio.track.title,
+    ecoMode,
+    uiSfxEnabled,
+    openApp,
+    toggleEcoMode,
+    toggleUiSfx,
+    setTheme,
+    resetLayout,
+    customApps,
+  ]);
 
   useEffect(() => {
     setSelectedIndex(0);

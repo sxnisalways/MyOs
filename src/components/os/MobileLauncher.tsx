@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Leaf, Pause, Play, Search, SkipForward } from 'lucide-react';
+import { Leaf, Pause, Play, Search, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { APPS_REGISTRY, DEFAULT_WEB_APPS, getPinnedDockApps } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
 import { audioEngine, useAudioEngine } from '../../utils/audioEngine';
@@ -15,7 +15,15 @@ function getThaiGreeting(): string {
 }
 
 export function MobileLauncher() {
-  const { ecoMode, toggleEcoMode, toggleSpotlight, openApp, customApps } = useOSStore();
+  const {
+    ecoMode,
+    uiSfxEnabled,
+    toggleEcoMode,
+    toggleUiSfx,
+    toggleSpotlight,
+    openApp,
+    customApps,
+  } = useOSStore();
   const audio = useAudioEngine();
   const [now, setNow] = useState(() => new Date());
 
@@ -66,6 +74,24 @@ export function MobileLauncher() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="mobile-sfx-toggle"
+            aria-pressed={uiSfxEnabled}
+            aria-label="เสียง UI"
+            onClick={toggleUiSfx}
+            className={`sxn-pressable w-8 h-8 rounded-full flex items-center justify-center border ${
+              uiSfxEnabled
+                ? 'bg-cyan-400/25 border-cyan-200/45 text-cyan-50'
+                : 'sxn-glass text-slate-300'
+            }`}
+          >
+            {uiSfxEnabled ? (
+              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+          </button>
           <button
             type="button"
             data-testid="mobile-eco-toggle"
