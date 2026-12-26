@@ -1,13 +1,13 @@
 {
   "name": "SxnOS",
   "short_name": "SxnOS",
-  "description": "Personal Spatial OS engineered for 60 FPS and 3 GB RAM-safe performance across iPad, iPhone, and Desktop.",
+  "description": "ระบบปฏิบัติการเชิงพื้นที่สไตล์ VisionOS ที่ลื่นไหลและประหยัดหน่วยความจำ",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#070b1a",
-  "theme_color": "#070b1a",
+  "background_color": "#070d24",
+  "theme_color": "#070d24",
   "icons": [
     {
       "src": "/icon.svg",

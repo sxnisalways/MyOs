@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sxnos-shell-v1';
+const CACHE_NAME = 'sxnos-shell-v2';
 const PRECACHE_URLS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -1,11 +1,12 @@
 import { IframeAppHost } from '../components/os/IframeAppHost';
 import type { AppDefinition } from '../registry/appsRegistry';
+import { HoloEarthApp } from './HoloEarthApp';
 import { MusicStudioApp } from './MusicStudioApp';
+import { NotesApp } from './NotesApp';
 import { ProjectHubApp } from './ProjectHubApp';
 import { SettingsApp } from './SettingsApp';
 import { SystemMonitorApp } from './SystemMonitorApp';
 import { TerminalApp } from './TerminalApp';
-import { WelcomeApp } from './WelcomeApp';
 
 interface AppContentRendererProps {
   app: AppDefinition;
@@ -18,22 +19,24 @@ export function AppContentRenderer({ app, windowId }: AppContentRendererProps) {
   }
 
   switch (app.id) {
-    case 'welcome':
-      return <WelcomeApp />;
+    case 'project-hub':
+      return <ProjectHubApp />;
+    case 'holo-earth':
+      return <HoloEarthApp />;
+    case 'music-studio':
+      return <MusicStudioApp />;
+    case 'notes':
+      return <NotesApp />;
+    case 'terminal':
+      return <TerminalApp />;
     case 'settings':
       return <SettingsApp />;
     case 'system-monitor':
       return <SystemMonitorApp />;
-    case 'project-hub':
-      return <ProjectHubApp />;
-    case 'terminal':
-      return <TerminalApp />;
-    case 'music-studio':
-      return <MusicStudioApp />;
     default:
       return (
-        <div className="h-full w-full flex items-center justify-center p-6 text-sm text-slate-300">
-          Unknown application: {app.title}
+        <div className="h-full w-full flex items-center justify-center p-6 text-sm text-slate-200">
+          ไม่พบแอปพลิเคชัน: {app.title}
         </div>
       );
   }

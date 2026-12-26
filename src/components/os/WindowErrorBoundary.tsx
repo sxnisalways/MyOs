@@ -26,12 +26,11 @@ export class WindowErrorBoundary extends Component<
   static getDerivedStateFromError(error: Error): Partial<WindowErrorBoundaryState> {
     return {
       hasError: true,
-      errorMessage: error.message || 'Unexpected rendering error inside this app.',
+      errorMessage: error.message || 'เกิดข้อผิดพลาดที่ไม่คาดคิดภายในแอปนี้',
     };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // Keep error scoped and visible in console for debugging without crashing the OS shell
     console.error(`[SxnOS WindowErrorBoundary] ${this.props.appTitle}:`, error, info.componentStack);
   }
 
@@ -51,18 +50,18 @@ export class WindowErrorBoundary extends Component<
           className="h-full w-full flex flex-col items-center justify-center p-6 text-center gap-4"
           data-testid="error-boundary-fallback"
         >
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-300">
+          <div className="w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-200/40 flex items-center justify-center text-amber-200">
             <AlertTriangle className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="space-y-1.5 max-w-sm">
-            <h2 className="text-base font-semibold text-slate-100">
-              {this.props.appTitle} hit an error
+            <h2 className="text-base font-semibold text-white">
+              {this.props.appTitle} พบข้อผิดพลาด
             </h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              SxnOS isolated this crash so your other windows and Dock stay safe.
+            <p className="text-xs text-slate-200/80 leading-relaxed">
+              SxnOS แยกข้อผิดพลาดนี้ไว้เฉพาะหน้าต่าง หน้าต่างอื่นและ Dock ยังทำงานได้ปกติ
             </p>
             {this.state.errorMessage ? (
-              <p className="text-xs font-mono text-amber-200/90 bg-slate-950/60 border border-slate-700/70 rounded-lg px-3 py-2 break-words">
+              <p className="text-xs font-mono text-amber-100 bg-slate-950/55 border border-white/15 rounded-xl px-3 py-2 break-words">
                 {this.state.errorMessage}
               </p>
             ) : null}
@@ -71,10 +70,10 @@ export class WindowErrorBoundary extends Component<
             type="button"
             onClick={this.handleReload}
             data-testid="error-boundary-reload"
-            className="sxn-pressable inline-flex items-center gap-2 min-h-[38px] px-4 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-100 text-sm font-medium"
+            className="sxn-pressable inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full bg-cyan-400/25 hover:bg-cyan-400/35 border border-cyan-200/45 text-white text-xs font-semibold"
           >
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            Reload App
+            <span>โหลดแอปใหม่</span>
           </button>
         </div>
       );

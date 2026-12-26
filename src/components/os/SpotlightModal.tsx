@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Leaf, Palette, RotateCcw, Search, X } from 'lucide-react';
 import { THEME_IDS, THEMES } from '../../constants/osConstants';
-import { APPS_REGISTRY } from '../../registry/appsRegistry';
+import { APPS_REGISTRY, DEFAULT_WEB_APPS } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
-import { AppIcon } from './AppIcon';
+import { SquircleIcon } from './AppIcon';
 
 interface SpotlightItem {
   id: string;
   label: string;
   subtitle: string;
-  group: 'Apps' | 'Actions';
+  group: 'แอป' | 'คำสั่ง';
   action: () => void;
   icon: JSX.Element;
 }
@@ -23,6 +23,7 @@ export function SpotlightModal() {
     toggleEcoMode,
     setTheme,
     resetLayout,
+    customApps,
   } = useOSStore();
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -30,7 +31,6 @@ export function SpotlightModal() {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Sync native <dialog> showModal() / close() with store state
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -45,7 +45,7 @@ export function SpotlightModal() {
     }
   }, [spotlightOpen]);
 
-  // Safari fallback for closedby="any" light dismiss (press and release outside dialog bounds)
+  // Safari fallback for closedby="any" light dismiss
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
@@ -76,46 +76,46 @@ export function SpotlightModal() {
   }, []);
 
   const items = useMemo<SpotlightItem[]>(() => {
-    const appItems: SpotlightItem[] = APPS_REGISTRY.map((app) => ({
+    const allApps = [...APPS_REGISTRY, ...DEFAULT_WEB_APPS, ...customApps];
+    const appItems: SpotlightItem[] = allApps.map((app) => ({
       id: `app-${app.id}`,
       label: app.title,
-      subtitle: app.description,
-      group: 'Apps',
+      subtitle: app.url ? app.url : app.shortTitle,
+      group: 'แอป',
       action: () => openApp(app.id),
       icon: (
-        <span
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0"
-          style={{ background: app.accentGradient }}
-        >
-          <AppIcon name={app.iconName} className="w-4 h-4" />
-        </span>
+        <SquircleIcon
+          name={app.iconName}
+          gradient={app.accentGradient}
+          glowColor={app.glowColor}
+          sizeClass="w-8 h-8 rounded-[10px]"
+          iconClass="w-4 h-4"
+        />
       ),
     }));
 
     const actionItems: SpotlightItem[] = [
       {
         id: 'action-eco',
-        label: ecoMode ? 'Disable Eco Mode' : 'Enable Eco Mode',
-        subtitle: ecoMode
-          ? 'Restore 12px blur and animated Aurora wallpaper'
-          : 'Pause Aurora canvas and drop backdrop blur to 0px',
-        group: 'Actions',
+        label: ecoMode ? 'ปิดโหมดประหยัดพลังงาน' : 'เปิดโหมดประหยัดพลังงาน',
+        subtitle: ecoMode ? 'คืนค่าแสงเหนือและเอฟเฟกต์กระจก' : 'พักพื้นหลังแสงเหนือและลดเบลอเป็น 0px',
+        group: 'คำสั่ง',
         action: () => toggleEcoMode(),
         icon: (
-          <span className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-emerald-200 shrink-0">
+          <span className="w-8 h-8 rounded-[10px] bg-emerald-400/22 border border-emerald-200/35 flex items-center justify-center text-emerald-100 shrink-0">
             <Leaf className="w-4 h-4" aria-hidden="true" />
           </span>
         ),
       },
       ...THEME_IDS.map((themeId) => ({
         id: `action-theme-${themeId}`,
-        label: `Theme: ${THEMES[themeId].name}`,
+        label: `ธีม: ${THEMES[themeId].name}`,
         subtitle: THEMES[themeId].tagline,
-        group: 'Actions' as const,
+        group: 'คำสั่ง' as const,
         action: () => setTheme(themeId),
         icon: (
           <span
-            className="w-8 h-8 rounded-lg border border-white/25 flex items-center justify-center text-white shrink-0"
+            className="w-8 h-8 rounded-[10px] border border-white/30 flex items-center justify-center text-white shrink-0"
             style={{ background: THEMES[themeId].swatch }}
           >
             <Palette className="w-4 h-4" aria-hidden="true" />
@@ -124,12 +124,12 @@ export function SpotlightModal() {
       })),
       {
         id: 'action-reset',
-        label: 'Reset Window Layout',
-        subtitle: 'Close extra windows and re-center About SxnOS',
-        group: 'Actions',
+        label: 'รีเซ็ตหน้าต่างทั้งหมด',
+        subtitle: 'ปิดหน้าต่างและกลับสู่หน้าหลัก SxnOS',
+        group: 'คำสั่ง',
         action: () => resetLayout(),
         icon: (
-          <span className="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-sky-200 shrink-0">
+          <span className="w-8 h-8 rounded-[10px] bg-cyan-400/22 border border-cyan-200/35 flex items-center justify-center text-cyan-100 shrink-0">
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
           </span>
         ),
@@ -144,7 +144,7 @@ export function SpotlightModal() {
         item.label.toLowerCase().includes(normalized) ||
         item.subtitle.toLowerCase().includes(normalized)
     );
-  }, [query, ecoMode, openApp, toggleEcoMode, setTheme, resetLayout]);
+  }, [query, ecoMode, openApp, toggleEcoMode, setTheme, resetLayout, customApps]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -166,20 +166,20 @@ export function SpotlightModal() {
         event.currentTarget.returnValue = '';
         setSpotlightOpen(false);
       }}
-      className="sxn-spotlight-dialog sxn-glass-strong m-auto mt-[12vh] w-[min(92vw,540px)] max-w-[540px] rounded-2xl p-0 text-slate-100 border border-sky-200/25 overflow-hidden"
+      className="sxn-spotlight-dialog sxn-glass-strong m-auto mt-[12vh] w-[min(92vw,540px)] max-w-[540px] rounded-[26px] p-0 text-white overflow-hidden"
     >
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-sky-100/12">
-        <h1 id="spotlight-heading" className="sr-only">
-          SxnOS Spotlight Search
-        </h1>
-        <Search className="w-5 h-5 text-sky-300 shrink-0" aria-hidden="true" />
+      <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/14">
+        <h2 id="spotlight-heading" className="sr-only">
+          ค้นหาใน SxnOS
+        </h2>
+        <Search className="w-5 h-5 text-cyan-200 shrink-0" aria-hidden="true" />
         <input
           ref={inputRef}
           type="search"
           autoFocus
           value={query}
           data-testid="spotlight-input"
-          placeholder="Search apps, themes, or OS actions..."
+          placeholder="ค้นหาแอป เว็บโปรเจกต์ ธีม หรือคำสั่ง..."
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
@@ -195,14 +195,14 @@ export function SpotlightModal() {
               runItem(items[selectedIndex]);
             }
           }}
-          className="flex-1 min-w-0 bg-transparent text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none"
+          className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder:text-slate-200/50 focus:outline-none"
         />
         <form method="dialog" className="shrink-0">
           <button
             type="submit"
             value="close"
-            aria-label="Close Spotlight"
-            className="sxn-pressable w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-200/15"
+            aria-label="ปิดหน้าต่างค้นหา"
+            className="sxn-pressable w-8 h-8 rounded-full flex items-center justify-center text-slate-200 hover:text-white hover:bg-white/16"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -211,8 +211,8 @@ export function SpotlightModal() {
 
       <div className="sxn-scroll max-h-[56vh] p-2 space-y-1">
         {items.length === 0 ? (
-          <div className="px-4 py-8 text-center text-sm text-slate-400">
-            No matching apps or actions for &ldquo;{query}&rdquo;.
+          <div className="px-4 py-8 text-center text-sm text-slate-200/70">
+            ไม่พบผลลัพธ์สำหรับ &ldquo;{query}&rdquo;
           </div>
         ) : (
           items.map((item, idx) => {
@@ -224,24 +224,24 @@ export function SpotlightModal() {
                 data-testid={`spotlight-item-${item.id}`}
                 onMouseEnter={() => setSelectedIndex(idx)}
                 onClick={() => runItem(item)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left border transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border transition-colors ${
                   isSelected
-                    ? 'bg-sky-500/20 border-sky-400/35 text-white'
-                    : 'bg-transparent border-transparent text-slate-200 hover:bg-slate-200/10'
+                    ? 'bg-white/20 border-cyan-200/40 text-white'
+                    : 'bg-transparent border-transparent text-slate-100 hover:bg-white/12'
                 }`}
               >
                 {item.icon}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium truncate">{item.label}</span>
-                    <span className="text-[10px] uppercase tracking-wider text-slate-400 shrink-0">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/12 text-slate-200/85 shrink-0">
                       {item.group}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 truncate">{item.subtitle}</p>
+                  <p className="text-xs text-slate-200/65 truncate">{item.subtitle}</p>
                 </div>
                 {isSelected ? (
-                  <CornerDownLeft className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+                  <CornerDownLeft className="w-4 h-4 text-cyan-200 shrink-0" aria-hidden="true" />
                 ) : null}
               </button>
             );

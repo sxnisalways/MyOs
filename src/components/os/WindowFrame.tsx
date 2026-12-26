@@ -1,14 +1,15 @@
 import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Maximize2, Minimize2, Minus, X } from 'lucide-react';
+import { ExternalLink, Maximize2, Minimize2, Minus, X } from 'lucide-react';
 import {
   DOCK_CLEARANCE_PX,
   MIN_WINDOW_HEIGHT_PX,
   MIN_WINDOW_WIDTH_PX,
-  TOP_BAR_HEIGHT_PX,
+  WINDOW_MIN_Y_PX,
+  getWindowMinY,
 } from '../../constants/osConstants';
 import type { AppDefinition } from '../../registry/appsRegistry';
 import { useOSStore, type WindowState } from '../../store/useOSStore';
-import { AppIcon } from './AppIcon';
+import { SquircleIcon } from './AppIcon';
 import { WindowErrorBoundary } from './WindowErrorBoundary';
 
 type ResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -50,6 +51,8 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     return null;
   }
 
+  const minY = Math.max(WINDOW_MIN_Y_PX, getWindowMinY());
+
   const endGesture = (target: HTMLElement, pointerId: number) => {
     if (gestureRef.current && gestureRef.current.pointerId === pointerId) {
       try {
@@ -57,7 +60,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
           target.releasePointerCapture(pointerId);
         }
       } catch {
-        // Ignore release race on detached nodes
+        // Ignore release race
       }
       gestureRef.current = null;
       setIsInteracting(false);
@@ -95,7 +98,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
 
     updateWindowBounds(win.windowId, {
       x: gesture.startX + dx,
-      y: gesture.startY + dy,
+      y: Math.max(minY, gesture.startY + dy),
       width: gesture.startWidth,
       height: gesture.startHeight,
     });
@@ -156,7 +159,6 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     }
     if (dir.includes('n')) {
       const candidate = gesture.startHeight - dy;
-      const minY = TOP_BAR_HEIGHT_PX + 10;
       if (candidate >= MIN_WINDOW_HEIGHT_PX && gesture.startY + dy >= minY) {
         nextHeight = candidate;
         nextY = gesture.startY + dy;
@@ -165,7 +167,7 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
 
     updateWindowBounds(win.windowId, {
       x: nextX,
-      y: nextY,
+      y: Math.max(minY, nextY),
       width: nextWidth,
       height: nextHeight,
     });
@@ -175,15 +177,17 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
     endGesture(event.currentTarget, event.pointerId);
   };
 
+  const safeY = Math.max(minY, win.y);
+
   const maximizedStyle = {
-    transform: `translate3d(10px, ${TOP_BAR_HEIGHT_PX + 8}px, 0)`,
-    width: `${Math.max(MIN_WINDOW_WIDTH_PX, viewport.width - 20)}px`,
-    height: `${Math.max(MIN_WINDOW_HEIGHT_PX, viewport.height - TOP_BAR_HEIGHT_PX - DOCK_CLEARANCE_PX)}px`,
+    transform: `translate3d(12px, ${minY}px, 0)`,
+    width: `${Math.max(MIN_WINDOW_WIDTH_PX, viewport.width - 24)}px`,
+    height: `${Math.max(MIN_WINDOW_HEIGHT_PX, viewport.height - minY - DOCK_CLEARANCE_PX)}px`,
     zIndex: win.zIndex,
   };
 
   const floatingStyle = {
-    transform: `translate3d(${win.x}px, ${win.y}px, 0)`,
+    transform: `translate3d(${win.x}px, ${safeY}px, 0)`,
     width: `${win.width}px`,
     height: `${win.height}px`,
     zIndex: win.zIndex,
@@ -199,14 +203,14 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
       onPointerDown={() => {
         if (!isActive) focusWindow(win.windowId);
       }}
-      className={`sxn-window-enter fixed top-0 left-0 flex flex-col rounded-2xl overflow-hidden sxn-glass ${
-        isActive ? 'sxn-window-shadow-active border-sky-200/30' : 'opacity-[0.94]'
+      className={`sxn-window-enter fixed top-0 left-0 flex flex-col rounded-[26px] overflow-hidden sxn-glass ${
+        isActive ? 'sxn-window-shadow-active' : 'opacity-[0.94]'
       }`}
       style={win.isMaximized ? maximizedStyle : floatingStyle}
     >
-      {/* Title Bar — Pointer Events + touch-action: none prevent Safari pull-to-refresh */}
+      {/* Title Bar */}
       <div
-        className="sxn-os-chrome shrink-0 flex items-center justify-between gap-2 px-3 h-11 border-b border-sky-100/12 bg-slate-950/35 cursor-grab active:cursor-grabbing touch-none"
+        className="sxn-os-chrome shrink-0 flex items-center justify-between gap-2 px-3.5 h-11 border-b border-white/14 bg-white/[0.06] cursor-grab active:cursor-grabbing touch-none"
         data-testid={`win-titlebar-${app.id}`}
         onPointerDown={handleTitlePointerDown}
         onPointerMove={handleTitlePointerMove}
@@ -218,24 +222,39 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
         }}
       >
         <div className="flex items-center gap-2.5 min-w-0 pointer-events-none">
-          <span
-            className="w-6 h-6 shrink-0 rounded-lg flex items-center justify-center text-white shadow-sm"
-            style={{ background: app.accentGradient }}
-          >
-            <AppIcon name={app.iconName} className="w-3.5 h-3.5" />
-          </span>
-          <span className="text-sm font-medium text-slate-100 truncate">{app.title}</span>
+          <SquircleIcon
+            name={app.iconName}
+            gradient={app.accentGradient}
+            glowColor={app.glowColor}
+            sizeClass="w-6 h-6 rounded-lg"
+            iconClass="w-3.5 h-3.5"
+          />
+          <span className="text-sm font-semibold text-white truncate">{app.title}</span>
         </div>
 
-        {/* Touch-friendly window controls (>= 32x32 hit areas) */}
-        <div className="flex items-center gap-1 shrink-0" data-window-control="true">
+        {/* External open button for iframe web apps + >= 32x32 touch window controls */}
+        <div className="flex items-center gap-1.5 shrink-0" data-window-control="true">
+          {app.kind === 'iframe' && app.url ? (
+            <a
+              href={app.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-window-control="true"
+              data-testid={`win-external-${app.id}`}
+              className="sxn-pressable inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold text-cyan-50 bg-cyan-400/22 hover:bg-cyan-400/35 border border-cyan-200/40 mr-1"
+            >
+              <span>เปิดเต็มแท็บ ↗</span>
+              <ExternalLink className="w-3 h-3 sr-only" aria-hidden="true" />
+            </a>
+          ) : null}
+
           <button
             type="button"
             data-window-control="true"
             data-testid={`win-min-${app.id}`}
-            aria-label={`Minimize ${app.title}`}
+            aria-label={`ย่อ ${app.title}`}
             onClick={() => minimizeWindow(win.windowId)}
-            className="sxn-pressable min-w-[32px] min-h-[32px] w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-200/15"
+            className="sxn-pressable min-w-[32px] min-h-[32px] w-8 h-8 rounded-full flex items-center justify-center text-slate-100/85 hover:text-white hover:bg-white/18"
           >
             <Minus className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -243,9 +262,9 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             type="button"
             data-window-control="true"
             data-testid={`win-max-${app.id}`}
-            aria-label={win.isMaximized ? `Restore ${app.title}` : `Maximize ${app.title}`}
+            aria-label={win.isMaximized ? `คืนขนาด ${app.title}` : `ขยาย ${app.title}`}
             onClick={() => toggleMaximizeWindow(win.windowId)}
-            className="sxn-pressable min-w-[32px] min-h-[32px] w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-200/15"
+            className="sxn-pressable min-w-[32px] min-h-[32px] w-8 h-8 rounded-full flex items-center justify-center text-slate-100/85 hover:text-white hover:bg-white/18"
           >
             {win.isMaximized ? (
               <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -257,21 +276,21 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             type="button"
             data-window-control="true"
             data-testid={`win-close-${app.id}`}
-            aria-label={`Close ${app.title}`}
+            aria-label={`ปิด ${app.title}`}
             onClick={() => closeWindow(win.windowId)}
-            className="sxn-pressable min-w-[32px] min-h-[32px] w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-rose-100 hover:bg-rose-500/35"
+            className="sxn-pressable min-w-[32px] min-h-[32px] w-8 h-8 rounded-full flex items-center justify-center text-slate-100/85 hover:text-rose-50 hover:bg-rose-500/40"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* App Content Body wrapped in isolated Error Boundary */}
+      {/* App Content Body */}
       <div className="flex-1 min-h-0 min-w-0 relative overflow-hidden">
         <WindowErrorBoundary appTitle={app.title}>{children}</WindowErrorBoundary>
       </div>
 
-      {/* 8-direction Resize Handles (disabled when maximized) */}
+      {/* 8-direction Resize Handles */}
       {!win.isMaximized ? (
         <>
           <div
@@ -337,9 +356,9 @@ export function WindowFrame({ win, app, children }: WindowFrameProps) {
             onPointerMove={handleResizePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
-            className="absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize touch-none flex items-end justify-end p-1"
+            className="absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize touch-none flex items-end justify-end p-1.5"
           >
-            <span className="w-2.5 h-2.5 border-r-2 border-b-2 border-sky-200/45 rounded-br-sm pointer-events-none" />
+            <span className="w-2.5 h-2.5 border-r-2 border-b-2 border-white/45 rounded-br-sm pointer-events-none" />
           </div>
         </>
       ) : null}

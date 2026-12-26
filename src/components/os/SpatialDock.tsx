@@ -1,6 +1,6 @@
 import { getPinnedDockApps } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
-import { AppIcon } from './AppIcon';
+import { SquircleIcon } from './AppIcon';
 
 export function SpatialDock() {
   const { windows, activeWindowId, handleDockClick } = useOSStore();
@@ -14,7 +14,7 @@ export function SpatialDock() {
         bottom: 'calc(12px + var(--sxn-safe-bottom))',
       }}
     >
-      <div className="sxn-glass-strong flex items-center gap-2.5 px-3 py-2 rounded-[26px]">
+      <div className="sxn-glass-strong flex items-center gap-2.5 sm:gap-3 px-3.5 py-2 rounded-[28px]">
         {dockApps.map((app) => {
           const win = windows.find((w) => w.appId === app.id);
           const isOpen = Boolean(win);
@@ -26,21 +26,24 @@ export function SpatialDock() {
               key={app.id}
               type="button"
               data-testid={`dock-app-${app.id}`}
-              aria-label={`${app.title}${isActive ? ' (active)' : isMinimized ? ' (minimized)' : isOpen ? ' (open)' : ''}`}
+              aria-label={app.title}
               title={app.title}
               onClick={() => handleDockClick(app.id)}
               className="group relative flex flex-col items-center gap-1 focus-visible:outline-offset-4"
             >
               <span
-                className="sxn-dock-icon w-12 h-12 rounded-[15px] flex items-center justify-center text-white border border-white/25 shadow-lg"
+                className="sxn-dock-icon rounded-[16px]"
                 style={{
-                  background: app.accentGradient,
-                  boxShadow: isActive
-                    ? '0 0 0 2px rgba(186, 230, 253, 0.55), 0 10px 24px rgba(14, 165, 233, 0.42)'
-                    : 'inset 0 1px 0 rgba(255,255,255,0.38), 0 8px 18px rgba(2, 6, 23, 0.48)',
+                  boxShadow: isActive ? '0 0 0 2px rgba(165, 243, 252, 0.72)' : undefined,
                 }}
               >
-                <AppIcon name={app.iconName} className="w-6 h-6" />
+                <SquircleIcon
+                  name={app.iconName}
+                  gradient={app.accentGradient}
+                  glowColor={app.glowColor}
+                  sizeClass="w-12 h-12 rounded-[16px]"
+                  iconClass="w-6 h-6"
+                />
               </span>
 
               {/* Active/open indicator dot */}
@@ -48,11 +51,11 @@ export function SpatialDock() {
                 aria-hidden="true"
                 className={`h-1 rounded-full transition-all duration-150 ${
                   isActive
-                    ? 'w-4 bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.9)]'
+                    ? 'w-4 bg-cyan-200 shadow-[0_0_8px_rgba(103,232,249,0.95)]'
                     : isMinimized
-                      ? 'w-1.5 bg-amber-300/90'
+                      ? 'w-1.5 bg-amber-300/95'
                       : isOpen
-                        ? 'w-1.5 bg-sky-200/80'
+                        ? 'w-1.5 bg-white/80'
                         : 'w-1 bg-transparent'
                 }`}
               />

@@ -16,11 +16,19 @@ import {
   MIN_WINDOW_WIDTH_PX,
   MOBILE_BREAKPOINT_PX,
   STORAGE_KEYS,
-  TOP_BAR_HEIGHT_PX,
+  WINDOW_MIN_Y_PX,
+  getWindowMinY,
   isValidThemeId,
   type ThemeId,
 } from '../constants/osConstants';
-import { getAppById, type AppDefinition } from '../registry/appsRegistry';
+import {
+  getGradientPreset,
+  isSafeHttpUrl,
+  resolveAppById,
+  type AppCategory,
+  type AppDefinition,
+  type CustomWebAppInput,
+} from '../registry/appsRegistry';
 
 export interface WindowState {
   windowId: string;
@@ -39,6 +47,13 @@ export interface WindowState {
     width: number;
     height: number;
   };
+}
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  content: string;
+  updatedAt: number;
 }
 
 export interface ViewportState {
@@ -61,13 +76,18 @@ export type AuroraPauseReason =
   | 'reduced-motion';
 
 interface PersistedOSState {
-  version: 1;
+  version: 2;
   theme: ThemeId;
   ecoMode: boolean;
   windows: WindowState[];
   activeWindowId: string | null;
   activeIframeWindowId: string | null;
   hasVisited: boolean;
+}
+
+interface OSBackupPayload extends PersistedOSState {
+  customApps: AppDefinition[];
+  notes: NoteItem[];
 }
 
 export interface OSBackupResult {
@@ -79,6 +99,8 @@ interface OSStoreValue {
   theme: ThemeId;
   ecoMode: boolean;
   windows: WindowState[];
+  customApps: AppDefinition[];
+  notes: NoteItem[];
   activeWindowId: string | null;
   activeIframeWindowId: string | null;
   activeMobileAppId: string | null;
@@ -114,12 +136,28 @@ interface OSStoreValue {
   toggleSpotlight: () => void;
   setAuroraPauseReason: (reason: AuroraPauseReason) => void;
   resetLayout: () => void;
+  addCustomApp: (input: CustomWebAppInput) => { ok: boolean; message: string; app?: AppDefinition };
+  removeCustomApp: (appId: string) => void;
+  addNote: (title?: string, content?: string) => NoteItem;
+  updateNote: (noteId: string, patch: { title?: string; content?: string }) => void;
+  deleteNote: (noteId: string) => void;
   exportBackupJson: () => string;
   importBackupJson: (raw: string) => OSBackupResult;
   clearGuardrailNotice: () => void;
+  getResolvedApp: (appId: string) => AppDefinition | undefined;
 }
 
 const OSStoreContext = createContext<OSStoreValue | null>(null);
+
+const SEED_NOTES: NoteItem[] = [
+  {
+    id: 'note-welcome',
+    title: 'ยินดีต้อนรับสู่ SxnOS',
+    content:
+      'จดไอเดีย ลิงก์ หรือรายการสิ่งที่ต้องทำไว้ที่นี่ได้เลย\nทุกข้อความจะถูกบันทึกอัตโนมัติในเครื่องของคุณ และสำรองข้อมูลเป็น JSON ได้ในหน้าตั้งค่า',
+    updatedAt: Date.now(),
+  },
+];
 
 function getInitialViewport(): ViewportState {
   if (typeof window === 'undefined') {
@@ -140,10 +178,11 @@ function clampWindowBounds(
   bounds: { x: number; y: number; width: number; height: number },
   viewport: ViewportState
 ): { x: number; y: number; width: number; height: number } {
+  const minY = Math.max(WINDOW_MIN_Y_PX, getWindowMinY());
   const maxWidth = Math.max(MIN_WINDOW_WIDTH_PX, viewport.width - 24);
   const maxHeight = Math.max(
     MIN_WINDOW_HEIGHT_PX,
-    viewport.height - TOP_BAR_HEIGHT_PX - DOCK_CLEARANCE_PX
+    viewport.height - minY - DOCK_CLEARANCE_PX
   );
 
   const width = Math.min(Math.max(bounds.width, MIN_WINDOW_WIDTH_PX), maxWidth);
@@ -151,7 +190,6 @@ function clampWindowBounds(
 
   const minX = 12;
   const maxX = Math.max(minX, viewport.width - width - 12);
-  const minY = TOP_BAR_HEIGHT_PX + 10;
   const maxY = Math.max(minY, viewport.height - DOCK_CLEARANCE_PX - 44);
 
   const x = Math.min(Math.max(bounds.x, minX), maxX);
@@ -172,16 +210,17 @@ function createWindowForApp(
   cascadeIndex: number,
   now: number
 ): WindowState {
-  const offset = (cascadeIndex % 5) * 26;
+  const minY = Math.max(WINDOW_MIN_Y_PX, getWindowMinY());
+  const offset = (cascadeIndex % 5) * 24;
   const centeredX = Math.round((viewport.width - app.defaultSize.width) / 2) + offset - 20;
-  const usableHeight = viewport.height - TOP_BAR_HEIGHT_PX - DOCK_CLEARANCE_PX;
+  const usableHeight = Math.max(MIN_WINDOW_HEIGHT_PX, viewport.height - minY - DOCK_CLEARANCE_PX);
   const centeredY =
-    TOP_BAR_HEIGHT_PX + Math.max(16, Math.round((usableHeight - app.defaultSize.height) / 2)) + offset - 16;
+    minY + Math.max(0, Math.round((usableHeight - app.defaultSize.height) / 2)) + offset - 12;
 
   const clamped = clampWindowBounds(
     {
       x: centeredX,
-      y: centeredY,
+      y: Math.max(minY, centeredY),
       width: app.defaultSize.width,
       height: app.defaultSize.height,
     },
@@ -203,21 +242,104 @@ function createWindowForApp(
 }
 
 function getNextZIndex(windows: WindowState[]): number {
-  return windows.reduce((max, win) => Math.max(max, win.zIndex), 10) + 1;
+  return windows.reduce((max, win) => Math.max(max, win.zIndex), 20) + 1;
 }
 
-function sanitizeWindow(candidate: unknown, viewport: ViewportState): WindowState | null {
+function sanitizeCustomApp(candidate: unknown): AppDefinition | null {
+  if (!candidate || typeof candidate !== 'object') return null;
+  const raw = candidate as Partial<AppDefinition>;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  if (typeof raw.title !== 'string' || !raw.title.trim()) return null;
+  if (typeof raw.url !== 'string' || !isSafeHttpUrl(raw.url)) return null;
+
+  const category: AppCategory =
+    raw.category === 'game' || raw.category === 'world' || raw.category === 'tool'
+      ? raw.category
+      : 'tool';
+  const preset = getGradientPreset('aurora-cyan');
+
+  return {
+    id: raw.id.trim(),
+    title: raw.title.trim().slice(0, 40),
+    shortTitle: (raw.shortTitle || raw.title).trim().slice(0, 18),
+    kind: 'iframe',
+    category,
+    iconName: raw.iconName ?? 'compass',
+    accentGradient:
+      typeof raw.accentGradient === 'string' && raw.accentGradient.includes('gradient')
+        ? raw.accentGradient
+        : preset.gradient,
+    glowColor: typeof raw.glowColor === 'string' ? raw.glowColor : preset.glow,
+    url: raw.url.trim(),
+    defaultSize: { width: 780, height: 540 },
+    pinnedToDock: false,
+    isCustom: true,
+    showInHub: true,
+  };
+}
+
+function sanitizeNote(candidate: unknown): NoteItem | null {
+  if (!candidate || typeof candidate !== 'object') return null;
+  const raw = candidate as Partial<NoteItem>;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  return {
+    id: raw.id.trim(),
+    title: typeof raw.title === 'string' ? raw.title : 'โน้ตใหม่',
+    content: typeof raw.content === 'string' ? raw.content : '',
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt)
+        ? raw.updatedAt
+        : Date.now(),
+  };
+}
+
+function loadCustomApps(): AppDefinition[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.CUSTOM_APPS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => sanitizeCustomApp(item))
+      .filter((item): item is AppDefinition => item !== null);
+  } catch {
+    return [];
+  }
+}
+
+function loadNotes(): NoteItem[] {
+  if (typeof window === 'undefined') return SEED_NOTES;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.NOTES);
+    if (!raw) return SEED_NOTES;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return SEED_NOTES;
+    const notes = parsed
+      .map((item) => sanitizeNote(item))
+      .filter((item): item is NoteItem => item !== null);
+    return notes;
+  } catch {
+    return SEED_NOTES;
+  }
+}
+
+function sanitizeWindow(
+  candidate: unknown,
+  viewport: ViewportState,
+  customApps: readonly AppDefinition[]
+): WindowState | null {
   if (!candidate || typeof candidate !== 'object') return null;
   const w = candidate as Partial<WindowState>;
   if (typeof w.appId !== 'string' || typeof w.windowId !== 'string') return null;
-  if (!getAppById(w.appId)) return null;
+  if (!resolveAppById(w.appId, customApps)) return null;
 
   const clamped = clampWindowBounds(
     {
       x: typeof w.x === 'number' && Number.isFinite(w.x) ? w.x : 80,
-      y: typeof w.y === 'number' && Number.isFinite(w.y) ? w.y : 64,
-      width: typeof w.width === 'number' && Number.isFinite(w.width) ? w.width : 580,
-      height: typeof w.height === 'number' && Number.isFinite(w.height) ? w.height : 420,
+      y: typeof w.y === 'number' && Number.isFinite(w.y) ? w.y : WINDOW_MIN_Y_PX + 12,
+      width: typeof w.width === 'number' && Number.isFinite(w.width) ? w.width : 600,
+      height: typeof w.height === 'number' && Number.isFinite(w.height) ? w.height : 440,
     },
     viewport
   );
@@ -238,7 +360,7 @@ function sanitizeWindow(candidate: unknown, viewport: ViewportState): WindowStat
     y: clamped.y,
     width: clamped.width,
     height: clamped.height,
-    zIndex: typeof w.zIndex === 'number' && Number.isFinite(w.zIndex) ? w.zIndex : 11,
+    zIndex: typeof w.zIndex === 'number' && Number.isFinite(w.zIndex) ? w.zIndex : 21,
     isMinimized: Boolean(w.isMinimized),
     isMaximized: Boolean(w.isMaximized),
     lastFocusedAt:
@@ -251,7 +373,8 @@ function sanitizeWindow(candidate: unknown, viewport: ViewportState): WindowStat
 
 function enforceWindowCap(
   windows: WindowState[],
-  keepWindowId: string
+  keepWindowId: string,
+  customApps: readonly AppDefinition[]
 ): { windows: WindowState[]; evictedTitle: string | null } {
   const visible = windows.filter((w) => !w.isMinimized);
   if (visible.length <= MAX_CONCURRENT_WINDOWS) {
@@ -273,7 +396,7 @@ function enforceWindowCap(
   for (const candidate of candidates) {
     if (excess <= 0) break;
     toMinimizeIds.add(candidate.windowId);
-    const app = getAppById(candidate.appId);
+    const app = resolveAppById(candidate.appId, customApps);
     lastEvictedTitle = app ? app.shortTitle : candidate.appId;
     excess -= 1;
   }
@@ -286,19 +409,17 @@ function enforceWindowCap(
   };
 }
 
-function loadInitialState(viewport: ViewportState): PersistedOSState {
-  const welcomeApp = getAppById('welcome')!;
-  const isDesktop = viewport.width >= MOBILE_BREAKPOINT_PX;
-  const fallbackWindows = isDesktop
-    ? [createWindowForApp(welcomeApp, viewport, 11, 0, Date.now())]
-    : [];
-
+function loadInitialState(
+  viewport: ViewportState,
+  customApps: readonly AppDefinition[]
+): PersistedOSState {
+  // TASK-002 Mandatory Fix: Boot cleanly into the Spatial Desktop Stage (zero auto-opened Welcome window)
   const fallback: PersistedOSState = {
-    version: 1,
+    version: 2,
     theme: 'midnight-aurora',
     ecoMode: false,
-    windows: fallbackWindows,
-    activeWindowId: fallbackWindows[0]?.windowId ?? null,
+    windows: [],
+    activeWindowId: null,
     activeIframeWindowId: null,
     hasVisited: true,
   };
@@ -308,17 +429,27 @@ function loadInitialState(viewport: ViewportState): PersistedOSState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.STATE);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PersistedOSState>;
+    const parsed = JSON.parse(raw) as Partial<PersistedOSState & { version: number }>;
     if (!parsed || typeof parsed !== 'object') return fallback;
 
     const theme: ThemeId = isValidThemeId(parsed.theme) ? parsed.theme : 'midnight-aurora';
     const ecoMode = typeof parsed.ecoMode === 'boolean' ? parsed.ecoMode : false;
+
+    // Migrate old v1 persisted states cleanly so the old Welcome window doesn't reappear on upgrade
+    if (parsed.version !== 2) {
+      return {
+        ...fallback,
+        theme,
+        ecoMode,
+      };
+    }
+
     const rawWindows = Array.isArray(parsed.windows) ? parsed.windows : [];
     const seen = new Set<string>();
     const sanitizedWindows: WindowState[] = [];
 
     for (const item of rawWindows) {
-      const win = sanitizeWindow(item, viewport);
+      const win = sanitizeWindow(item, viewport, customApps);
       if (win && !seen.has(win.windowId)) {
         seen.add(win.windowId);
         sanitizedWindows.push(win);
@@ -337,10 +468,10 @@ function loadInitialState(viewport: ViewportState): PersistedOSState {
         ? parsed.activeIframeWindowId
         : null;
 
-    const capped = enforceWindowCap(sanitizedWindows, activeWindowId ?? '').windows;
+    const capped = enforceWindowCap(sanitizedWindows, activeWindowId ?? '', customApps).windows;
 
     return {
-      version: 1,
+      version: 2,
       theme,
       ecoMode,
       windows: capped,
@@ -355,7 +486,11 @@ function loadInitialState(viewport: ViewportState): PersistedOSState {
 
 export function OSStoreProvider({ children }: { children: ReactNode }) {
   const [viewport, setViewport] = useState<ViewportState>(() => getInitialViewport());
-  const [initialState] = useState<PersistedOSState>(() => loadInitialState(getInitialViewport()));
+  const [customApps, setCustomApps] = useState<AppDefinition[]>(() => loadCustomApps());
+  const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
+  const [initialState] = useState<PersistedOSState>(() =>
+    loadInitialState(getInitialViewport(), loadCustomApps())
+  );
 
   const [theme, setThemeState] = useState<ThemeId>(initialState.theme);
   const [ecoMode, setEcoModeState] = useState<boolean>(initialState.ecoMode);
@@ -380,6 +515,11 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   const activePointerIdsRef = useRef<Set<number>>(new Set());
   const isMobile = viewport.width < MOBILE_BREAKPOINT_PX;
 
+  const getResolvedApp = useCallback(
+    (appId: string) => resolveAppById(appId, customApps),
+    [customApps]
+  );
+
   const showGuardrailNotice = useCallback((message: string) => {
     setLastGuardrailNotice(message);
     if (noticeTimerRef.current !== null) {
@@ -388,7 +528,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     noticeTimerRef.current = window.setTimeout(() => {
       setLastGuardrailNotice(null);
       noticeTimerRef.current = null;
-    }, 3600);
+    }, 3400);
   }, []);
 
   const clearGuardrailNotice = useCallback(() => {
@@ -399,18 +539,18 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     setLastGuardrailNotice(null);
   }, []);
 
-  // Sync theme and Eco Mode attributes on <html> for CSS tokens and instant blur cutoff
+  // Sync theme and Eco Mode attributes on <html>
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
     root.dataset.ecoMode = ecoMode ? 'true' : 'false';
   }, [theme, ecoMode]);
 
-  // Persist OS state to localStorage
+  // Persist OS state
   useEffect(() => {
     try {
       const payload: PersistedOSState = {
-        version: 1,
+        version: 2,
         theme,
         ecoMode,
         windows,
@@ -420,9 +560,27 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       };
       window.localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(payload));
     } catch {
-      // Ignore quota / privacy mode storage errors gracefully
+      // Ignore quota / privacy mode storage errors
     }
   }, [theme, ecoMode, windows, activeWindowId, activeIframeWindowId, hasVisited]);
+
+  // Persist custom web apps
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.CUSTOM_APPS, JSON.stringify(customApps));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [customApps]);
+
+  // Persist notes
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [notes]);
 
   // Viewport listener & safe window clamping
   useEffect(() => {
@@ -448,7 +606,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Global pointer telemetry for iPad/iPhone touch diagnostics
+  // Global pointer telemetry
   useEffect(() => {
     const updateActiveCount = (pointerType?: string) => {
       setPointerTelemetry((prev) => ({
@@ -527,7 +685,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
 
   const openApp = useCallback(
     (appId: string) => {
-      const app = getAppById(appId);
+      const app = resolveAppById(appId, customApps);
       if (!app) return;
 
       if (app.kind === 'external' && app.url) {
@@ -562,10 +720,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
           updated = [...prev, created];
         }
 
-        const capped = enforceWindowCap(updated, targetWindowId);
+        const capped = enforceWindowCap(updated, targetWindowId, customApps);
         if (capped.evictedTitle) {
           showGuardrailNotice(
-            `RAM Guard: Auto-minimized ${capped.evictedTitle} (max ${MAX_CONCURRENT_WINDOWS} windows)`
+            `ย่อ ${capped.evictedTitle} อัตโนมัติเพื่อประหยัด RAM (สูงสุด ${MAX_CONCURRENT_WINDOWS} หน้าต่าง)`
           );
         }
         return capped.windows;
@@ -576,7 +734,7 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
         setActiveIframeWindowId(targetWindowId);
       }
     },
-    [isMobile, viewport, showGuardrailNotice]
+    [customApps, isMobile, viewport, showGuardrailNotice]
   );
 
   const focusWindow = useCallback((windowId: string) => {
@@ -639,7 +797,10 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
           if (w.isMaximized) {
             const restored = w.prevBounds
               ? clampWindowBounds(w.prevBounds, viewport)
-              : clampWindowBounds({ x: w.x, y: w.y, width: 600, height: 440 }, viewport);
+              : clampWindowBounds(
+                  { x: w.x, y: Math.max(WINDOW_MIN_Y_PX, w.y), width: 620, height: 460 },
+                  viewport
+                );
             return {
               ...w,
               ...restored,
@@ -702,59 +863,144 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetLayout = useCallback(() => {
-    const welcomeApp = getAppById('welcome')!;
-    const currentViewport = getInitialViewport();
-    const isDesktopNow = currentViewport.width >= MOBILE_BREAKPOINT_PX;
-
-    if (isDesktopNow) {
-      const fresh = createWindowForApp(welcomeApp, currentViewport, 11, 0, Date.now());
-      setWindows([fresh]);
-      setActiveWindowId(fresh.windowId);
-    } else {
-      setWindows([]);
-      setActiveWindowId(null);
-      setActiveMobileAppId(null);
-    }
+    setWindows([]);
+    setActiveWindowId(null);
     setActiveIframeWindowId(null);
+    setActiveMobileAppId(null);
     setSpotlightOpen(false);
-    showGuardrailNotice('Workspace layout reset');
+    showGuardrailNotice('รีเซ็ตหน้าต่างเรียบร้อยแล้ว');
   }, [showGuardrailNotice]);
 
+  const addCustomApp = useCallback(
+    (input: CustomWebAppInput) => {
+      const title = input.title.trim();
+      let url = input.url.trim();
+      if (!title) {
+        return { ok: false, message: 'กรุณากรอกชื่อเว็บแอป' };
+      }
+      if (url && !/^https?:\/\//i.test(url)) {
+        url = `https://${url}`;
+      }
+      if (!isSafeHttpUrl(url)) {
+        return { ok: false, message: 'กรุณากรอก URL ที่ขึ้นต้นด้วย https:// หรือ http://' };
+      }
+
+      const preset = getGradientPreset(input.gradientId);
+      const id = `custom-${Date.now().toString(36)}`;
+      const app: AppDefinition = {
+        id,
+        title: title.slice(0, 40),
+        shortTitle: title.slice(0, 16),
+        kind: 'iframe',
+        category: input.category,
+        iconName: input.category === 'game' ? 'gamepad' : input.category === 'world' ? 'globe' : 'compass',
+        accentGradient: preset.gradient,
+        glowColor: preset.glow,
+        url,
+        defaultSize: { width: 780, height: 540 },
+        pinnedToDock: false,
+        isCustom: true,
+        showInHub: true,
+      };
+
+      setCustomApps((prev) => [...prev, app]);
+      showGuardrailNotice(`เพิ่ม "${app.title}" แล้ว`);
+      return { ok: true, message: `เพิ่ม "${app.title}" เรียบร้อยแล้ว`, app };
+    },
+    [showGuardrailNotice]
+  );
+
+  const removeCustomApp = useCallback(
+    (appId: string) => {
+      setCustomApps((prev) => prev.filter((a) => a.id !== appId));
+      const winId = `win-${appId}`;
+      setWindows((prev) => prev.filter((w) => w.windowId !== winId));
+      setActiveWindowId((cur) => (cur === winId ? null : cur));
+      setActiveIframeWindowId((cur) => (cur === winId ? null : cur));
+      setActiveMobileAppId((cur) => (cur === appId ? null : cur));
+      showGuardrailNotice('ลบเว็บแอปเรียบร้อยแล้ว');
+    },
+    [showGuardrailNotice]
+  );
+
+  const addNote = useCallback((title = 'โน้ตใหม่', content = ''): NoteItem => {
+    const item: NoteItem = {
+      id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      content,
+      updatedAt: Date.now(),
+    };
+    setNotes((prev) => [item, ...prev]);
+    return item;
+  }, []);
+
+  const updateNote = useCallback((noteId: string, patch: { title?: string; content?: string }) => {
+    setNotes((prev) =>
+      prev.map((note) =>
+        note.id === noteId
+          ? {
+              ...note,
+              title: patch.title !== undefined ? patch.title : note.title,
+              content: patch.content !== undefined ? patch.content : note.content,
+              updatedAt: Date.now(),
+            }
+          : note
+      )
+    );
+  }, []);
+
+  const deleteNote = useCallback((noteId: string) => {
+    setNotes((prev) => prev.filter((note) => note.id !== noteId));
+  }, []);
+
   const exportBackupJson = useCallback(() => {
-    const snapshot: PersistedOSState = {
-      version: 1,
+    const snapshot: OSBackupPayload = {
+      version: 2,
       theme,
       ecoMode,
       windows,
       activeWindowId,
       activeIframeWindowId,
       hasVisited: true,
+      customApps,
+      notes,
     };
     return JSON.stringify(snapshot, null, 2);
-  }, [theme, ecoMode, windows, activeWindowId, activeIframeWindowId]);
+  }, [theme, ecoMode, windows, activeWindowId, activeIframeWindowId, customApps, notes]);
 
   const importBackupJson = useCallback(
     (raw: string): OSBackupResult => {
       try {
-        const parsed = JSON.parse(raw) as Partial<PersistedOSState>;
+        const parsed = JSON.parse(raw) as Partial<OSBackupPayload>;
         if (!parsed || typeof parsed !== 'object') {
-          return { ok: false, message: 'Invalid JSON payload: expected an object.' };
+          return { ok: false, message: 'รูปแบบ JSON ไม่ถูกต้อง' };
         }
         if (parsed.theme !== undefined && !isValidThemeId(parsed.theme)) {
-          return { ok: false, message: 'Unknown theme ID in backup JSON.' };
+          return { ok: false, message: 'ไม่พบรหัสธีมที่ระบุในไฟล์สำรอง' };
         }
         if (parsed.ecoMode !== undefined && typeof parsed.ecoMode !== 'boolean') {
-          return { ok: false, message: 'Invalid ecoMode flag in backup JSON.' };
+          return { ok: false, message: 'ค่า ecoMode ไม่ถูกต้อง' };
         }
 
         const nextTheme: ThemeId = parsed.theme ?? theme;
         const nextEco: boolean = parsed.ecoMode ?? ecoMode;
+        const nextCustomApps = Array.isArray(parsed.customApps)
+          ? parsed.customApps
+              .map((item) => sanitizeCustomApp(item))
+              .filter((item): item is AppDefinition => item !== null)
+          : customApps;
+        const nextNotes = Array.isArray(parsed.notes)
+          ? parsed.notes
+              .map((item) => sanitizeNote(item))
+              .filter((item): item is NoteItem => item !== null)
+          : notes;
+
         const rawWindows = Array.isArray(parsed.windows) ? parsed.windows : [];
         const seen = new Set<string>();
         const sanitized: WindowState[] = [];
 
         for (const item of rawWindows) {
-          const win = sanitizeWindow(item, viewport);
+          const win = sanitizeWindow(item, viewport, nextCustomApps);
           if (win && !seen.has(win.windowId)) {
             seen.add(win.windowId);
             sanitized.push(win);
@@ -767,10 +1013,12 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
             ? parsed.activeWindowId
             : sanitized.find((w) => !w.isMinimized)?.windowId ?? null;
 
-        const capped = enforceWindowCap(sanitized, nextActive ?? '').windows;
+        const capped = enforceWindowCap(sanitized, nextActive ?? '', nextCustomApps).windows;
 
         setThemeState(nextTheme);
         setEcoModeState(nextEco);
+        setCustomApps(nextCustomApps);
+        setNotes(nextNotes);
         setWindows(capped);
         setActiveWindowId(nextActive);
         setActiveIframeWindowId(
@@ -779,19 +1027,20 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
             ? parsed.activeIframeWindowId
             : null
         );
-        showGuardrailNotice('Imported SxnOS backup configuration');
+        showGuardrailNotice('กู้คืนข้อมูล SxnOS เรียบร้อยแล้ว');
         return {
           ok: true,
-          message: `Restored theme "${nextTheme}", Eco Mode ${nextEco ? 'ON' : 'OFF'}, and ${capped.length} window(s).`,
+          message: `กู้คืนสำเร็จ: เว็บแอป ${nextCustomApps.length} รายการ, โน้ต ${nextNotes.length} รายการ`,
         };
       } catch (err) {
         return {
           ok: false,
-          message: err instanceof Error ? `Parse error: ${err.message}` : 'Invalid JSON backup.',
+          message:
+            err instanceof Error ? `อ่านไฟล์ไม่สำเร็จ: ${err.message}` : 'ข้อมูล JSON ไม่ถูกต้อง',
         };
       }
     },
-    [theme, ecoMode, viewport, showGuardrailNotice]
+    [theme, ecoMode, customApps, notes, viewport, showGuardrailNotice]
   );
 
   const hasMaximizedWindow = useMemo(
@@ -820,6 +1069,8 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       theme,
       ecoMode,
       windows,
+      customApps,
+      notes,
       activeWindowId,
       activeIframeWindowId,
       activeMobileAppId,
@@ -852,14 +1103,22 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       toggleSpotlight,
       setAuroraPauseReason,
       resetLayout,
+      addCustomApp,
+      removeCustomApp,
+      addNote,
+      updateNote,
+      deleteNote,
       exportBackupJson,
       importBackupJson,
       clearGuardrailNotice,
+      getResolvedApp,
     }),
     [
       theme,
       ecoMode,
       windows,
+      customApps,
+      notes,
       activeWindowId,
       activeIframeWindowId,
       activeMobileAppId,
@@ -889,9 +1148,15 @@ export function OSStoreProvider({ children }: { children: ReactNode }) {
       closeMobileAppSheet,
       toggleSpotlight,
       resetLayout,
+      addCustomApp,
+      removeCustomApp,
+      addNote,
+      updateNote,
+      deleteNote,
       exportBackupJson,
       importBackupJson,
       clearGuardrailNotice,
+      getResolvedApp,
     ]
   );
 

@@ -4,6 +4,8 @@ export const MAX_LIVE_IFRAMES = 1;
 export const MAX_BACKDROP_BLUR_PX = 12;
 export const MIN_CONTROL_HIT_AREA_PX = 32;
 export const TOP_BAR_HEIGHT_PX = 40;
+export const TOP_BAR_GAP_PX = 12;
+export const WINDOW_MIN_Y_PX = TOP_BAR_HEIGHT_PX + TOP_BAR_GAP_PX; // 52px strict top clearance
 export const DOCK_CLEARANCE_PX = 96;
 export const MIN_WINDOW_WIDTH_PX = 320;
 export const MIN_WINDOW_HEIGHT_PX = 220;
@@ -13,6 +15,8 @@ export const AURORA_TARGET_FPS = 30;
 
 export const STORAGE_KEYS = {
   STATE: 'sxnos.state.v1',
+  CUSTOM_APPS: 'sxnos.customApps.v1',
+  NOTES: 'sxnos.notes.v1',
 } as const;
 
 export const THEME_IDS = ['midnight-aurora', 'cyber-neon', 'deep-ocean'] as const;
@@ -24,10 +28,12 @@ export interface ThemeDefinition {
   tagline: string;
   swatch: string;
   baseColor: string;
+  baseMidColor: string;
   radialPrimary: string;
   radialSecondary: string;
   radialTertiary: string;
-  ribbonColors: readonly [string, string, string];
+  radialQuaternary: string;
+  ribbonColors: readonly [string, string, string, string];
   accentHex: string;
   accentSoft: string;
   borderGlow: string;
@@ -36,60 +42,83 @@ export interface ThemeDefinition {
 export const THEMES: Record<ThemeId, ThemeDefinition> = {
   'midnight-aurora': {
     id: 'midnight-aurora',
-    name: 'Midnight Aurora',
-    tagline: 'Sapphire sky, arctic cyan, and emerald northern drift',
-    swatch: 'linear-gradient(135deg, #07122b 0%, #0ea5e9 52%, #2dd4bf 100%)',
-    baseColor: '#050b18',
-    radialPrimary: 'rgba(14, 165, 233, 0.28)',
-    radialSecondary: 'rgba(45, 212, 191, 0.20)',
-    radialTertiary: 'rgba(29, 78, 216, 0.24)',
+    name: 'แสงเหนือยามค่ำคืน',
+    tagline: 'ฟ้าคราม ม่วงอโรรา เขียวมิ้นต์ และประกายมาเจนต้า',
+    swatch:
+      'linear-gradient(135deg, #070d24 0%, #22d3ee 36%, #a855f7 70%, #ec4899 100%)',
+    baseColor: '#070d24',
+    baseMidColor: '#0c1638',
+    radialPrimary: 'rgba(34, 211, 238, 0.38)',
+    radialSecondary: 'rgba(168, 85, 247, 0.34)',
+    radialTertiary: 'rgba(52, 211, 153, 0.28)',
+    radialQuaternary: 'rgba(236, 72, 153, 0.24)',
     ribbonColors: [
-      'rgba(56, 189, 248, 0.44)',
-      'rgba(45, 212, 191, 0.36)',
-      'rgba(37, 99, 235, 0.34)',
+      'rgba(34, 211, 238, 0.56)',
+      'rgba(52, 211, 153, 0.46)',
+      'rgba(168, 85, 247, 0.48)',
+      'rgba(236, 72, 153, 0.38)',
     ],
-    accentHex: '#38bdf8',
-    accentSoft: 'rgba(56, 189, 248, 0.16)',
-    borderGlow: 'rgba(125, 211, 252, 0.30)',
+    accentHex: '#22d3ee',
+    accentSoft: 'rgba(34, 211, 238, 0.20)',
+    borderGlow: 'rgba(165, 243, 252, 0.38)',
   },
   'cyber-neon': {
     id: 'cyber-neon',
-    name: 'Cyber Neon',
-    tagline: 'Electric teal, signal cyan, and cool lime horizon',
-    swatch: 'linear-gradient(135deg, #06131c 0%, #06b6d4 52%, #34d399 100%)',
-    baseColor: '#040d14',
-    radialPrimary: 'rgba(6, 182, 212, 0.30)',
-    radialSecondary: 'rgba(52, 211, 153, 0.22)',
-    radialTertiary: 'rgba(245, 158, 11, 0.12)',
+    name: 'ไซเบอร์นีออน',
+    tagline: 'ไซยานไฟฟ้า เขียวมิ้นต์สว่าง และขอบฟ้าชมพูนีออน',
+    swatch:
+      'linear-gradient(135deg, #040e1a 0%, #06b6d4 40%, #34d399 74%, #f472b6 100%)',
+    baseColor: '#040e1a',
+    baseMidColor: '#081b2c',
+    radialPrimary: 'rgba(6, 182, 212, 0.40)',
+    radialSecondary: 'rgba(52, 211, 153, 0.32)',
+    radialTertiary: 'rgba(244, 114, 182, 0.24)',
+    radialQuaternary: 'rgba(14, 165, 233, 0.26)',
     ribbonColors: [
-      'rgba(34, 211, 238, 0.46)',
-      'rgba(52, 211, 153, 0.38)',
-      'rgba(16, 185, 129, 0.30)',
+      'rgba(34, 211, 238, 0.58)',
+      'rgba(52, 211, 153, 0.50)',
+      'rgba(244, 114, 182, 0.38)',
+      'rgba(16, 185, 129, 0.40)',
     ],
-    accentHex: '#22d3ee',
-    accentSoft: 'rgba(34, 211, 238, 0.16)',
-    borderGlow: 'rgba(103, 232, 249, 0.32)',
+    accentHex: '#2dd4bf',
+    accentSoft: 'rgba(45, 212, 191, 0.20)',
+    borderGlow: 'rgba(153, 246, 228, 0.38)',
   },
   'deep-ocean': {
     id: 'deep-ocean',
-    name: 'Deep Ocean',
-    tagline: 'Abyssal navy, marine azure, and bioluminescent mist',
-    swatch: 'linear-gradient(135deg, #030a18 0%, #0284c7 52%, #14b8a6 100%)',
-    baseColor: '#030814',
-    radialPrimary: 'rgba(2, 132, 199, 0.32)',
-    radialSecondary: 'rgba(20, 184, 166, 0.22)',
-    radialTertiary: 'rgba(30, 64, 175, 0.28)',
+    name: 'มหาสมุทรเรืองแสง',
+    tagline: 'น้ำเงินทะเลลึก อควาเรืองแสง และครามอินดิโก',
+    swatch:
+      'linear-gradient(135deg, #04091d 0%, #0284c7 42%, #2dd4bf 74%, #6366f1 100%)',
+    baseColor: '#04091d',
+    baseMidColor: '#081736',
+    radialPrimary: 'rgba(56, 189, 248, 0.38)',
+    radialSecondary: 'rgba(45, 212, 191, 0.30)',
+    radialTertiary: 'rgba(99, 102, 241, 0.32)',
+    radialQuaternary: 'rgba(14, 165, 233, 0.24)',
     ribbonColors: [
+      'rgba(56, 189, 248, 0.54)',
+      'rgba(45, 212, 191, 0.44)',
+      'rgba(99, 102, 241, 0.44)',
       'rgba(14, 165, 233, 0.42)',
-      'rgba(20, 184, 166, 0.32)',
-      'rgba(3, 105, 161, 0.38)',
     ],
-    accentHex: '#60a5fa',
-    accentSoft: 'rgba(96, 165, 250, 0.16)',
-    borderGlow: 'rgba(147, 197, 253, 0.28)',
+    accentHex: '#38bdf8',
+    accentSoft: 'rgba(56, 189, 248, 0.20)',
+    borderGlow: 'rgba(147, 197, 253, 0.36)',
   },
 };
 
 export function isValidThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && (THEME_IDS as readonly string[]).includes(value);
+}
+
+export function getSafeAreaInsetTop(): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--sxn-safe-top');
+  const parsed = parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function getWindowMinY(): number {
+  return WINDOW_MIN_Y_PX + Math.round(getSafeAreaInsetTop());
 }

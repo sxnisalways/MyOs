@@ -1,12 +1,20 @@
 export type AppKind = 'native' | 'iframe' | 'external';
-export type AppCategory = 'system' | 'workspace' | 'utilities' | 'media';
+export type AppCategory = 'game' | 'world' | 'tool';
+export type AppFilterCategory = 'all' | AppCategory;
+
 export type AppIconName =
-  | 'sparkles'
+  | 'folder-kanban'
+  | 'globe'
+  | 'music'
+  | 'sticky-note'
+  | 'terminal'
   | 'sliders'
   | 'activity'
-  | 'folder-kanban'
-  | 'terminal'
-  | 'music';
+  | 'headphones'
+  | 'leaf'
+  | 'compass'
+  | 'gamepad'
+  | 'sparkles';
 
 export interface AppSize {
   width: number;
@@ -17,95 +25,235 @@ export interface AppDefinition {
   id: string;
   title: string;
   shortTitle: string;
-  description: string;
   kind: AppKind;
   category: AppCategory;
   iconName: AppIconName;
   accentGradient: string;
+  glowColor: string;
   url?: string;
   defaultSize: AppSize;
   pinnedToDock: boolean;
+  isCustom?: boolean;
+  showInHub?: boolean;
 }
 
-export const APPS_REGISTRY: readonly AppDefinition[] = [
+export interface CustomWebAppInput {
+  title: string;
+  url: string;
+  category: AppCategory;
+  gradientId: string;
+}
+
+export interface IconGradientPreset {
+  id: string;
+  label: string;
+  gradient: string;
+  glow: string;
+}
+
+export const ICON_GRADIENT_PRESETS: readonly IconGradientPreset[] = [
   {
-    id: 'welcome',
-    title: 'About SxnOS',
-    shortTitle: 'SxnOS',
-    description: 'Overview of your RAM-safe Personal Spatial OS shell and quick launchers.',
-    kind: 'native',
-    category: 'system',
-    iconName: 'sparkles',
-    accentGradient: 'linear-gradient(145deg, #0ea5e9 0%, #2dd4bf 100%)',
-    defaultSize: { width: 640, height: 460 },
-    pinnedToDock: true,
+    id: 'aurora-cyan',
+    label: 'ฟ้าอโรรา',
+    gradient: 'linear-gradient(145deg, #06b6d4 0%, #3b82f6 58%, #1d4ed8 100%)',
+    glow: 'rgba(56, 189, 248, 0.45)',
   },
   {
-    id: 'settings',
-    title: 'Settings',
-    shortTitle: 'Settings',
-    description: 'Switch aurora themes, toggle Eco Mode, reset layout, and manage JSON backups.',
-    kind: 'native',
-    category: 'system',
-    iconName: 'sliders',
-    accentGradient: 'linear-gradient(145deg, #475569 0%, #0284c7 100%)',
-    defaultSize: { width: 600, height: 500 },
-    pinnedToDock: true,
+    id: 'violet-magenta',
+    label: 'ม่วงนีออน',
+    gradient: 'linear-gradient(145deg, #a855f7 0%, #ec4899 58%, #be185d 100%)',
+    glow: 'rgba(217, 70, 239, 0.45)',
   },
   {
-    id: 'system-monitor',
-    title: 'System Monitor',
-    shortTitle: 'Monitor',
-    description: 'Live viewport mode, window guardrails, touch telemetry, and crash-isolation check.',
-    kind: 'native',
-    category: 'utilities',
-    iconName: 'activity',
-    accentGradient: 'linear-gradient(145deg, #0d9488 0%, #10b981 100%)',
-    defaultSize: { width: 580, height: 470 },
-    pinnedToDock: true,
+    id: 'emerald-mint',
+    label: 'เขียวมิ้นต์',
+    gradient: 'linear-gradient(145deg, #10b981 0%, #06b6d4 60%, #047857 100%)',
+    glow: 'rgba(52, 211, 153, 0.45)',
   },
   {
-    id: 'project-hub',
-    title: 'Project Hub',
-    shortTitle: 'Projects',
-    description: 'Spatial project directory and quick workspace launcher slot (TASK-002 ready).',
-    kind: 'native',
-    category: 'workspace',
-    iconName: 'folder-kanban',
-    accentGradient: 'linear-gradient(145deg, #0284c7 0%, #2563eb 100%)',
-    defaultSize: { width: 620, height: 440 },
-    pinnedToDock: true,
+    id: 'sunset-amber',
+    label: 'ส้มอำพัน',
+    gradient: 'linear-gradient(145deg, #f59e0b 0%, #f97316 55%, #e11d48 100%)',
+    glow: 'rgba(251, 146, 60, 0.45)',
   },
   {
-    id: 'terminal',
-    title: 'Terminal',
-    shortTitle: 'Terminal',
-    description: 'Lightweight spatial command shell with live SxnOS inspection commands.',
-    kind: 'native',
-    category: 'utilities',
-    iconName: 'terminal',
-    accentGradient: 'linear-gradient(145deg, #0f172a 0%, #0891b2 100%)',
-    defaultSize: { width: 580, height: 380 },
-    pinnedToDock: true,
+    id: 'indigo-sky',
+    label: 'ครามสเปเชียล',
+    gradient: 'linear-gradient(145deg, #6366f1 0%, #8b5cf6 52%, #0ea5e9 100%)',
+    glow: 'rgba(129, 140, 248, 0.45)',
   },
   {
-    id: 'music-studio',
-    title: 'Music Studio',
-    shortTitle: 'Music',
-    description: 'Spatial audio pad deck placeholder ready for TASK-002 Web Audio synthesizer.',
-    kind: 'native',
-    category: 'media',
-    iconName: 'music',
-    accentGradient: 'linear-gradient(145deg, #0891b2 0%, #34d399 100%)',
-    defaultSize: { width: 580, height: 420 },
-    pinnedToDock: true,
+    id: 'rose-pink',
+    label: 'ชมพูคริสตัล',
+    gradient: 'linear-gradient(145deg, #fb7185 0%, #ec4899 52%, #9333ea 100%)',
+    glow: 'rgba(244, 114, 182, 0.45)',
   },
 ] as const;
 
+export const CATEGORY_LABELS: Record<AppFilterCategory, string> = {
+  all: 'ทั้งหมด',
+  game: 'เกม',
+  world: 'โลกจำลอง',
+  tool: 'เครื่องมือ',
+};
+
+export const APPS_REGISTRY: readonly AppDefinition[] = [
+  {
+    id: 'project-hub',
+    title: 'ศูนย์รวมโปรเจกต์',
+    shortTitle: 'โปรเจกต์',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'folder-kanban',
+    accentGradient: 'linear-gradient(145deg, #38bdf8 0%, #3b82f6 52%, #6366f1 100%)',
+    glowColor: 'rgba(56, 189, 248, 0.45)',
+    defaultSize: { width: 700, height: 500 },
+    pinnedToDock: true,
+    showInHub: false,
+  },
+  {
+    id: 'holo-earth',
+    title: 'ลูกโลกโฮโลแกรม',
+    shortTitle: 'ลูกโลก',
+    kind: 'native',
+    category: 'world',
+    iconName: 'globe',
+    accentGradient: 'linear-gradient(145deg, #0ea5e9 0%, #06b6d4 48%, #10b981 100%)',
+    glowColor: 'rgba(34, 211, 238, 0.5)',
+    defaultSize: { width: 660, height: 520 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
+    id: 'music-studio',
+    title: 'เพลงสเปเชียล',
+    shortTitle: 'เพลง',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'music',
+    accentGradient: 'linear-gradient(145deg, #f472b6 0%, #a855f7 52%, #6366f1 100%)',
+    glowColor: 'rgba(192, 132, 252, 0.5)',
+    defaultSize: { width: 580, height: 470 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
+    id: 'notes',
+    title: 'สมุดโน้ต',
+    shortTitle: 'โน้ต',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'sticky-note',
+    accentGradient: 'linear-gradient(145deg, #fbbf24 0%, #f59e0b 54%, #ea580c 100%)',
+    glowColor: 'rgba(251, 191, 36, 0.45)',
+    defaultSize: { width: 640, height: 460 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
+    id: 'terminal',
+    title: 'เทอร์มินัล',
+    shortTitle: 'เทอร์มินัล',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'terminal',
+    accentGradient: 'linear-gradient(145deg, #1e293b 0%, #0f172a 55%, #0d9488 100%)',
+    glowColor: 'rgba(45, 212, 191, 0.42)',
+    defaultSize: { width: 600, height: 400 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
+    id: 'settings',
+    title: 'ตั้งค่า',
+    shortTitle: 'ตั้งค่า',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'sliders',
+    accentGradient: 'linear-gradient(145deg, #64748b 0%, #334155 56%, #0284c7 100%)',
+    glowColor: 'rgba(148, 163, 184, 0.42)',
+    defaultSize: { width: 620, height: 520 },
+    pinnedToDock: true,
+    showInHub: true,
+  },
+  {
+    id: 'system-monitor',
+    title: 'ข้อมูลระบบ',
+    shortTitle: 'ระบบ',
+    kind: 'native',
+    category: 'tool',
+    iconName: 'activity',
+    accentGradient: 'linear-gradient(145deg, #10b981 0%, #0d9488 58%, #0284c7 100%)',
+    glowColor: 'rgba(16, 185, 129, 0.42)',
+    defaultSize: { width: 580, height: 460 },
+    pinnedToDock: false,
+    showInHub: false,
+  },
+] as const;
+
+export const DEFAULT_WEB_APPS: readonly AppDefinition[] = [
+  {
+    id: 'guesssong',
+    title: 'GuessSong 0.5s',
+    shortTitle: 'GuessSong',
+    kind: 'iframe',
+    category: 'game',
+    iconName: 'headphones',
+    accentGradient: 'linear-gradient(145deg, #ec4899 0%, #a855f7 52%, #4f46e5 100%)',
+    glowColor: 'rgba(236, 72, 153, 0.5)',
+    url: 'https://guessong05s.vercel.app',
+    defaultSize: { width: 780, height: 560 },
+    pinnedToDock: false,
+    showInHub: true,
+  },
+  {
+    id: 'biomind',
+    title: 'BioMind Terrarium',
+    shortTitle: 'BioMind',
+    kind: 'iframe',
+    category: 'world',
+    iconName: 'leaf',
+    accentGradient: 'linear-gradient(145deg, #34d399 0%, #10b981 48%, #06b6d4 100%)',
+    glowColor: 'rgba(52, 211, 153, 0.5)',
+    url: 'https://biomindterrarium.vercel.app',
+    defaultSize: { width: 800, height: 560 },
+    pinnedToDock: false,
+    showInHub: true,
+  },
+] as const;
+
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function getGradientPreset(gradientId: string): IconGradientPreset {
+  return ICON_GRADIENT_PRESETS.find((p) => p.id === gradientId) ?? ICON_GRADIENT_PRESETS[0];
+}
+
 export function getAppById(id: string): AppDefinition | undefined {
-  return APPS_REGISTRY.find((app) => app.id === id);
+  return (
+    APPS_REGISTRY.find((app) => app.id === id) ??
+    DEFAULT_WEB_APPS.find((app) => app.id === id)
+  );
+}
+
+export function resolveAppById(
+  id: string,
+  customApps: readonly AppDefinition[] = []
+): AppDefinition | undefined {
+  return getAppById(id) ?? customApps.find((app) => app.id === id);
 }
 
 export function getPinnedDockApps(): AppDefinition[] {
   return APPS_REGISTRY.filter((app) => app.pinnedToDock);
+}
+
+export function getHubApps(customApps: readonly AppDefinition[] = []): AppDefinition[] {
+  const builtIns = APPS_REGISTRY.filter((app) => app.showInHub !== false);
+  return [...DEFAULT_WEB_APPS, ...customApps, ...builtIns];
 }

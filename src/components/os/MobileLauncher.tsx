@@ -1,27 +1,50 @@
 import { useEffect, useState } from 'react';
-import { Leaf, Search } from 'lucide-react';
-import { APPS_REGISTRY, getPinnedDockApps } from '../../registry/appsRegistry';
+import { Leaf, Pause, Play, Search, SkipForward } from 'lucide-react';
+import { APPS_REGISTRY, DEFAULT_WEB_APPS, getPinnedDockApps } from '../../registry/appsRegistry';
 import { useOSStore } from '../../store/useOSStore';
-import { AppIcon } from './AppIcon';
+import { audioEngine, useAudioEngine } from '../../utils/audioEngine';
+import { SquircleIcon } from './AppIcon';
+import { WaveformBars } from './WaveformBars';
+
+function getThaiGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'สวัสดีตอนเช้า';
+  if (h < 17) return 'สวัสดีตอนบ่าย';
+  if (h < 20) return 'สวัสดีตอนเย็น';
+  return 'สวัสดีตอนค่ำ';
+}
 
 export function MobileLauncher() {
-  const { ecoMode, toggleEcoMode, toggleSpotlight, openApp } = useOSStore();
-  const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-  );
+  const { ecoMode, toggleEcoMode, toggleSpotlight, openApp, customApps } = useOSStore();
+  const audio = useAudioEngine();
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setClock(new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
-    }, 10000);
+    const id = window.setInterval(() => setNow(new Date()), 10000);
     return () => window.clearInterval(id);
   }, []);
 
+  const timeText = now.toLocaleTimeString('th-TH', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const dateText = now.toLocaleDateString('th-TH', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  });
+
+  const gridApps = [
+    ...APPS_REGISTRY.filter((a) => a.id !== 'system-monitor'),
+    ...DEFAULT_WEB_APPS,
+    ...customApps,
+  ];
   const mobileDockApps = getPinnedDockApps().slice(0, 4);
 
   return (
     <div
-      className="sxn-os-chrome fixed inset-0 flex flex-col justify-between overflow-hidden"
+      className="sxn-os-chrome fixed inset-0 z-10 flex flex-col justify-between overflow-hidden"
       style={{
         paddingTop: 'var(--sxn-safe-top)',
         paddingLeft: 'var(--sxn-safe-left)',
@@ -30,12 +53,16 @@ export function MobileLauncher() {
       }}
       data-testid="mobile-launcher"
     >
-      {/* Compact translucent top status strip */}
+      {/* Compact translucent top strip */}
       <header className="flex items-center justify-between px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <img src="/icon.svg" alt="" className="w-5 h-5 rounded-md" aria-hidden="true" />
-          <span className="text-sm font-semibold tracking-tight text-slate-50">SxnOS</span>
-          <span className="text-xs text-slate-300 tabular-nums">{clock}</span>
+          <img
+            src="/icon.svg"
+            alt=""
+            className="w-5 h-5 rounded-md shadow-[0_0_10px_rgba(34,211,238,0.45)]"
+            aria-hidden="true"
+          />
+          <span className="text-sm font-semibold tracking-tight text-white">SxnOS</span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -43,58 +70,107 @@ export function MobileLauncher() {
             type="button"
             data-testid="mobile-eco-toggle"
             aria-pressed={ecoMode}
-            aria-label="Toggle Eco Mode"
+            aria-label="โหมดประหยัด"
             onClick={toggleEcoMode}
             className={`sxn-pressable min-w-[34px] h-8 px-2.5 rounded-full inline-flex items-center gap-1 text-xs font-medium border ${
               ecoMode
-                ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-100'
-                : 'sxn-glass text-slate-100'
+                ? 'bg-emerald-400/28 border-emerald-200/50 text-emerald-50'
+                : 'sxn-glass text-white'
             }`}
           >
             <Leaf className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{ecoMode ? 'Eco' : 'Std'}</span>
+            <span>{ecoMode ? 'ประหยัด' : 'ปกติ'}</span>
           </button>
           <button
             type="button"
             data-testid="mobile-spotlight-btn"
-            aria-label="Open Spotlight search"
+            aria-label="ค้นหา"
             onClick={toggleSpotlight}
-            className="sxn-pressable sxn-glass w-8 h-8 rounded-full flex items-center justify-center text-slate-100"
+            className="sxn-pressable sxn-glass w-8 h-8 rounded-full flex items-center justify-center text-white"
           >
             <Search className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </header>
 
-      {/* SpringBoard Glassmorphic App Grid */}
-      <main className="sxn-scroll flex-1 px-5 pt-4 pb-6">
-        <div className="mb-6">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-50">Spatial Launcher</h1>
-          <p className="text-xs text-slate-300 mt-0.5">
-            {ecoMode ? 'Eco Mode · 0px blur active' : '60 FPS · 3 GB RAM-safe shell'}
-          </p>
+      {/* Main Scrollable Spatial Mobile Launcher */}
+      <main className="sxn-scroll flex-1 px-4 pt-2 pb-4 space-y-5">
+        {/* Luminous Thai Clock & Greeting Header */}
+        <div className="text-center pt-2 pb-1 space-y-0.5">
+          <div className="text-xs font-medium text-cyan-100/90">{getThaiGreeting()}</div>
+          <h1 className="text-5xl font-semibold tracking-tight text-white tabular-nums drop-shadow-[0_4px_24px_rgba(34,211,238,0.28)]">
+            {timeText}
+          </h1>
+          <p className="text-xs text-slate-100/80">{dateText}</p>
         </div>
 
-        <div className="grid grid-cols-3 min-[480px]:grid-cols-4 gap-x-4 gap-y-6">
-          {APPS_REGISTRY.map((app) => (
+        {/* Compact Spatial Music Mini-Player Bar */}
+        <section
+          aria-label="เพลงสเปเชียล"
+          data-testid="mobile-music-bar"
+          className="sxn-glass rounded-[22px] p-2.5 flex items-center gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => openApp('music-studio')}
+            aria-label="เปิดเพลงสเปเชียล"
+            className="w-11 h-11 rounded-[14px] shrink-0 border border-white/30 shadow-md"
+            style={{ background: audio.track.gradient }}
+          />
+          <button
+            type="button"
+            onClick={() => openApp('music-studio')}
+            className="flex-1 min-w-0 text-left space-y-1"
+          >
+            <div className="text-xs font-semibold text-white truncate">{audio.track.title}</div>
+            <WaveformBars isPlaying={audio.isPlaying} bars={12} heightClass="h-4" />
+          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-music-play"
+              aria-label={audio.isPlaying ? 'หยุดเพลง' : 'เล่นเพลง'}
+              onClick={() => audioEngine.togglePlay()}
+              className="sxn-pressable w-9 h-9 rounded-full flex items-center justify-center text-white border border-white/30"
+              style={{
+                background: 'linear-gradient(135deg, #22d3ee 0%, #818cf8 55%, #ec4899 100%)',
+              }}
+            >
+              {audio.isPlaying ? (
+                <Pause className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label="เพลงถัดไป"
+              onClick={() => audioEngine.nextTrack()}
+              className="sxn-pressable w-8 h-8 rounded-full bg-white/12 border border-white/20 flex items-center justify-center text-white"
+            >
+              <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
+        {/* 4-column Glossy Thai App Icon Grid */}
+        <div className="grid grid-cols-4 gap-x-2.5 gap-y-5 px-0.5">
+          {gridApps.map((app) => (
             <button
               key={app.id}
               type="button"
               data-testid={`launcher-app-${app.id}`}
               onClick={() => openApp(app.id)}
-              className="sxn-pressable flex flex-col items-center gap-2 min-w-0"
+              className="sxn-pressable flex flex-col items-center gap-1.5 min-w-0"
             >
-              <span
-                className="w-16 h-16 rounded-[18px] flex items-center justify-center text-white border border-white/25 shadow-lg"
-                style={{
-                  background: app.accentGradient,
-                  boxShadow:
-                    'inset 0 1px 0 rgba(255,255,255,0.4), 0 12px 24px rgba(2, 6, 23, 0.5)',
-                }}
-              >
-                <AppIcon name={app.iconName} className="w-7 h-7" />
-              </span>
-              <span className="text-xs font-medium text-slate-100 truncate max-w-full">
+              <SquircleIcon
+                name={app.iconName}
+                gradient={app.accentGradient}
+                glowColor={app.glowColor}
+                sizeClass="w-[58px] h-[58px] rounded-[18px]"
+                iconClass="w-7 h-7"
+              />
+              <span className="text-[11px] font-medium text-white truncate max-w-full drop-shadow-[0_1px_4px_rgba(2,6,23,0.75)]">
                 {app.shortTitle}
               </span>
             </button>
@@ -102,20 +178,25 @@ export function MobileLauncher() {
         </div>
       </main>
 
-      {/* Floating Mobile Dock */}
-      <nav aria-label="Quick Dock" className="px-4 shrink-0">
-        <div className="sxn-glass-strong mx-auto max-w-[340px] flex items-center justify-around px-3 py-2.5 rounded-[28px]">
+      {/* Floating Bottom Dock */}
+      <nav aria-label="แถบแอปด่วน" className="px-4 shrink-0">
+        <div className="sxn-glass-strong mx-auto max-w-[332px] flex items-center justify-around px-3 py-2.5 rounded-[28px]">
           {mobileDockApps.map((app) => (
             <button
               key={app.id}
               type="button"
               data-testid={`mobile-dock-${app.id}`}
-              aria-label={`Open ${app.title}`}
+              aria-label={`เปิด ${app.title}`}
               onClick={() => openApp(app.id)}
-              className="sxn-pressable w-12 h-12 rounded-[15px] flex items-center justify-center text-white border border-white/25 shadow-md"
-              style={{ background: app.accentGradient }}
+              className="sxn-pressable"
             >
-              <AppIcon name={app.iconName} className="w-6 h-6" />
+              <SquircleIcon
+                name={app.iconName}
+                gradient={app.accentGradient}
+                glowColor={app.glowColor}
+                sizeClass="w-12 h-12 rounded-[15px]"
+                iconClass="w-6 h-6"
+              />
             </button>
           ))}
         </div>
